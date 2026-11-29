@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.4
+
+- Added a demonstration and a link to the full video to the description.
+
 ## 0.0.3
 
 - Ctrl+S in the editor now saves the document. Unsaved changes are marked in the editor.

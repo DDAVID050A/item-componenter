@@ -3,3 +3,4 @@ dist/
 out-test/
 .cache/
 *.vsix
+*.mp4

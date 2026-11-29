@@ -9,6 +9,10 @@ Components and their types are generated from [SpyglassMC/vanilla-mcdoc](https:/
 
 Supported versions: 1.20.5 – 26.4 (26.4 uses pre-2 data). The interface follows the display language of VS Code: Korean if it is Korean, English otherwise.
 
+![Opening the component editor for a diamond sword in a function file and changing its attribute modifiers](gif.gif)
+
+▶ [Watch the full video on YouTube](https://youtu.be/6W4HkV2_VUI)
+
 ### Usage
 
 | Goal | How |
@@ -92,6 +96,8 @@ Minecraft 데이터 팩의 **아이템 컴포넌트**를 쉽게 편집하는 VS 
 컴포넌트 목록과 형식은 [SpyglassMC/vanilla-mcdoc](https://github.com/SpyglassMC/vanilla-mcdoc/tree/main/java)에서, 버전별 ID와 아이템 기본값은 [misode/mcmeta](https://github.com/misode/mcmeta)에서 생성합니다.
 
 지원 버전: 1.20.5 ~ 26.4 (26.4는 pre-2 데이터 기준). 화면은 VS Code의 표시 언어를 따릅니다. 한국어이면 한국어로, 그 밖에는 영어로 표시됩니다.
+
+▶ [전체 영상 보기 (YouTube)](https://youtu.be/6W4HkV2_VUI)
 
 ### 사용법
 
