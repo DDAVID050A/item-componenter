@@ -1,0 +1,197 @@
+// Runs inside of a real VS Code (see scripts/test-vscode.mjs).
+import * as assert from 'node:assert';
+import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as vscode from 'vscode';
+import { EditorPanel } from '../src/ext/panel.ts';
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function until<T>(f: () => T | undefined | false | Promise<T | undefined | false>, what: string): Promise<T> {
+	for (const t0 = Date.now(); Date.now() - t0 < 10000; ) {
+		const v = await f();
+		if (v) return v;
+		await wait(100);
+	}
+	throw new Error(`timeout: ${what}`);
+}
+
+/** "title|bounds|maximized" of the windows of this VS Code instance (Windows only). */
+function windows(): string[] {
+	const script = `
+[Console]::OutputEncoding=[Text.Encoding]::UTF8
+Add-Type @"
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class W { delegate bool P(IntPtr h, IntPtr l);
+[DllImport("user32.dll")] static extern bool EnumWindows(P p, IntPtr l);
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+[StructLayout(LayoutKind.Sequential)] public struct R { public int l,t,r,b; }
+[DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
+[DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+public static List<string> All(uint want) { var r = new List<string>(); EnumWindows((h,l)=>{ uint p; GetWindowThreadProcessId(h, out p); if (p==want && IsWindowVisible(h)) { var s=new StringBuilder(500); GetWindowText(h,s,500); if (s.Length>0) { R w; GetWindowRect(h, out w); r.Add(s+"|"+w.l+","+w.t+","+w.r+","+w.b+"|"+IsZoomed(h)); }; } return true; }, IntPtr.Zero); return r; } }
+"@
+[W]::All(${process.env.VSCODE_PID})`;
+	const enc = Buffer.from(script, 'utf16le').toString('base64');
+	return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', enc], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').map((l) => l.trim()).filter(Boolean);
+}
+const uiWindows = () => windows().filter((l) => l.includes('컴포넌트: apple')).map((l) => l.split('|').pop());
+
+export async function run(): Promise<void> {
+	const log: string[] = [];
+	try {
+		const ext = vscode.extensions.getExtension('local.item-componenter')!;
+		const api = await ext.activate();
+		const root = vscode.workspace.workspaceFolders![0].uri;
+		const fn = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, 'data/test/function/a.mcfunction'));
+		const ed = await vscode.window.showTextDocument(fn);
+		assert.strictEqual(fn.languageId, 'mcfunction');
+
+		// version from pack.mcmeta
+		assert.deepStrictEqual(api.workbench.version(fn.uri).version, '1.21.11');
+		log.push('version');
+
+		// diagnostics
+		const diags = await until(() => { const d = vscode.languages.getDiagnostics(fn.uri).filter((x) => x.source?.startsWith('Item ComponentER')); return d.length ? d : undefined; }, 'diagnostics');
+		assert.deepStrictEqual(diags.map((d) => [d.code, fn.getText(d.range)]), [['missing', 'food'], ['requires', 'food']]);
+		log.push('diagnostics');
+
+		// completion
+		const pos = fn.positionAt(fn.getText().indexOf('nutrition'));
+		const list = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', fn.uri, pos);
+		const labels = list.items.map((i) => (typeof i.label === 'string' ? i.label : i.label.label));
+		assert.ok(labels.includes('saturation'), labels.slice(0, 10).join());
+		log.push('completion');
+
+		// hover
+		const hovers = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', fn.uri, pos);
+		assert.ok(hovers.some((h) => h.contents.some((c) => (c as vscode.MarkdownString).value.includes('필수'))));
+		log.push('hover');
+
+		// code lens
+		const lenses = await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', fn.uri);
+		assert.ok(lenses.some((l) => l.command?.command === 'itemComponenter.edit'));
+		log.push('codelens');
+
+		// quick fix
+		const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>('vscode.executeCodeActionProvider', fn.uri, diags[0].range);
+		const all = actions.find((a) => a.title.includes('모두 자동 수정'))!;
+		assert.ok(all, actions.map((a) => a.title).join());
+		await vscode.workspace.applyEdit(all.edit!);
+		assert.strictEqual(fn.lineAt(0).text, 'give @s minecraft:stick[food={nutrition:1,saturation:0},minecraft:consumable={consume_seconds:1.6,animation:"eat"}] 3');
+		log.push('quickfix');
+
+		// editor panel bound to the document, driven through its message handler
+		const line2 = fn.offsetAt(new vscode.Position(1, 0));
+		const anchor = line2 + fn.lineAt(1).text.indexOf('apple');
+		await vscode.commands.executeCommand('itemComponenter.edit', fn.uri, anchor);
+		await until(() => vscode.window.tabGroups.all.some((g) => g.tabs.some((t) => t.label === '컴포넌트: apple')), 'panel');
+		log.push('panel opens');
+
+		// default: a new, maximized window; the placeholder is gone and the main window keeps its editors
+		const uiGroup = () => vscode.window.tabGroups.all.find((g) => g.tabs.some((t) => t.label === '컴포넌트: apple'))!;
+		await until(() => uiGroup().tabs.length === 1, 'placeholder closed');
+		assert.strictEqual(vscode.window.tabGroups.all.length, 2);
+		const layout = () => JSON.stringify([vscode.window.visibleTextEditors.map((e) => [e.document.uri.path, e.viewColumn]), vscode.window.tabGroups.all.map((g) => [g.viewColumn, g.isActive, g.tabs.map((t) => [t.label, t.isActive])])]);
+		await until(() => vscode.window.visibleTextEditors.some((e) => e.document === fn), 'document stays visible').catch((e) => { throw new Error(`${e.message} ${layout()}`); });
+		const win = process.platform === 'win32';
+		if (win) await until(() => uiWindows().join() === 'True', 'maximized').catch((e) => { throw new Error(`${e.message} ${JSON.stringify(windows())} pid ${process.env.VSCODE_PID} ${layout()}`); });
+		log.push('maximized new window');
+
+		// a second command reuses the panel, a new item becomes a tab of the same window
+		await vscode.commands.executeCommand('itemComponenter.edit', fn.uri, anchor);
+		await vscode.commands.executeCommand('itemComponenter.new');
+		await until(() => uiGroup().tabs.length === 2, 'tab in the same window');
+		assert.strictEqual(vscode.window.tabGroups.all.length, 2);
+		await vscode.window.tabGroups.close([...uiGroup().tabs]);
+		await until(() => vscode.window.tabGroups.all.length === 1, 'window closes with its last editor');
+		log.push('window reuse');
+
+		const cfg = vscode.workspace.getConfiguration('itemComponenter');
+		await cfg.update('maximizeNewWindow', false, vscode.ConfigurationTarget.Global);
+		await vscode.commands.executeCommand('itemComponenter.edit', fn.uri, anchor);
+		if (win) await until(() => uiWindows().join() === 'False', 'not maximized').catch((e) => { throw new Error(`${e.message} ${JSON.stringify(windows())} ${layout()}`); });
+		await vscode.window.tabGroups.close([...uiGroup().tabs]);
+		await until(() => vscode.window.tabGroups.all.length === 1, 'closed');
+		log.push('not maximized');
+
+		await cfg.update('openLocation', 'beside', vscode.ConfigurationTarget.Global);
+		await vscode.window.showTextDocument(fn);
+		await vscode.commands.executeCommand('itemComponenter.edit', fn.uri, anchor);
+		await until(uiGroup, 'beside');
+		assert.strictEqual(uiGroup().viewColumn, vscode.ViewColumn.Two);
+		if (win) assert.strictEqual(windows().length, 1, JSON.stringify(windows()));
+		log.push('beside');
+
+		const target = api.workbench.locate(fn).targets.find((t: any) => t.anchor === anchor);
+		const panel = new (EditorPanel as any)(api.workbench, fn, target);
+		const posted: any[] = [];
+		panel.ready = true;
+		panel.post = (m: any) => posted.push(m);
+		// the script in the webview starts (CSP, resource roots) and asks for its data
+		await until(() => posted.find((p) => p.type === 'init'), 'webview script');
+		const change = (components: any, itemId: string) => panel.receive({ type: 'change', components, itemId, count: 1 });
+		await change({ 'minecraft:rarity': 'epic' }, 'apple');
+		assert.strictEqual(fn.lineAt(1).text, 'give @s apple[minecraft:rarity="epic"]');
+		// item and components at once
+		await change({ 'minecraft:rarity': 'rare' }, 'minecraft:bread');
+		assert.strictEqual(fn.lineAt(1).text, 'give @s minecraft:bread[minecraft:rarity="rare"]');
+		// rapid changes: the last one wins
+		await Promise.all([1, 2, 3].map((n) => change({ 'minecraft:max_stack_size': n }, 'minecraft:bread')));
+		await until(() => fn.lineAt(1).text === 'give @s minecraft:bread[minecraft:max_stack_size=3]', `rapid: ${fn.lineAt(1).text}`);
+		assert.deepStrictEqual(posted.filter((p) => p.type === 'state'), [], 'own edits are not echoed');
+		await change({}, 'minecraft:bread');
+		assert.strictEqual(fn.lineAt(1).text, 'give @s minecraft:bread');
+		log.push('panel -> document');
+
+		// typing above moves the anchor, typing inside updates the panel
+		await ed.edit((b) => b.insert(new vscode.Position(0, 0), '# comment\n'));
+		await change({ 'minecraft:rarity': 'epic' }, 'minecraft:bread');
+		assert.strictEqual(fn.lineAt(2).text, 'give @s minecraft:bread[minecraft:rarity="epic"]');
+		posted.length = 0;
+		const at = fn.positionAt(fn.getText().indexOf('"epic"'));
+		await ed.edit((b) => b.replace(new vscode.Range(at, at.translate(0, 6)), 'rare'));
+		await until(() => posted.find((p) => p.state?.components['minecraft:rarity'] === 'rare'), 'document -> panel');
+		posted.length = 0;
+		const end = fn.lineAt(2).range.end;
+		await ed.edit((b) => b.delete(new vscode.Range(end.translate(0, -1), end)));
+		await until(() => posted.find((p) => p.state?.broken), 'broken');
+		const before = fn.getText();
+		await change({ 'minecraft:rarity': 'common' }, 'minecraft:bread');
+		assert.strictEqual(fn.getText(), before, 'a broken item is never rewritten');
+		await vscode.window.showTextDocument(fn, { viewColumn: ed.viewColumn }); // undo acts on the focused editor
+		await wait(300);
+		await vscode.commands.executeCommand('undo');
+		await until(() => posted.find((p) => p.state && !p.state.broken), 'recovers');
+		log.push('document -> panel');
+
+		// JSON
+		const js = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, 'data/test/recipe/r.json'));
+		await vscode.window.showTextDocument(js);
+		const jt = api.workbench.locate(js).targets[0];
+		const jp = new (EditorPanel as any)(api.workbench, js, jt);
+		jp.ready = true;
+		await jp.receive({ type: 'change', components: { 'minecraft:max_damage': 5 }, itemId: 'minecraft:apple', count: 1 });
+		const o = JSON.parse(js.getText());
+		assert.deepStrictEqual(o.result, { id: 'minecraft:apple', components: { 'minecraft:max_damage': 5 } });
+		const jd = await until(() => { const d = vscode.languages.getDiagnostics(js.uri).filter((x) => x.source?.startsWith('Item ComponentER')); return d.length >= 2 ? d : undefined; }, 'json diagnostics');
+		assert.deepStrictEqual(jd.map((d) => d.code).sort(), ['conflict', 'requires']);
+		const jl = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', js.uri, js.positionAt(js.getText().indexOf('"minecraft:max_damage"')));
+		assert.ok(jl.items.some((i) => (typeof i.label === 'object' ? i.label.label : i.label) === 'food'), 'json completion');
+		log.push('json');
+
+		// ids of the workspace are suggested, unknown vanilla ids are not errors when defined here
+		await until(() => api.workbench.workspaceIds.enchantment?.includes('test:zap'), 'workspace ids');
+		log.push('workspace ids');
+
+		await vscode.commands.executeCommand('itemComponenter.new');
+		await until(() => vscode.window.tabGroups.all.some((g) => g.tabs.some((t) => t.label === '아이템 컴포넌트')), 'new item');
+		log.push('new item');
+		log.push('OK');
+	} catch (e: any) {
+		log.push(`FAIL ${e?.stack ?? e}`);
+		throw e;
+	} finally {
+		fs.writeFileSync(process.env.ITEM_COMPONENTER_LOG!, log.join('\n'));
+	}
+}

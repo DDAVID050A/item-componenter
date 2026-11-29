@@ -1,0 +1,79 @@
+{
+  "name": "item-componenter",
+  "displayName": "Item ComponentER",
+  "description": "Minecraft 데이터 팩의 아이템 컴포넌트를 폼으로 편집하고, 필수 값·의존 관계·버전을 자동으로 검사합니다.",
+  "version": "0.2.0",
+  "publisher": "local",
+  "private": true,
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/DDAVID050A/item-componenter.git" },
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Programming Languages", "Linters", "Other"],
+  "keywords": ["minecraft", "datapack", "data pack", "item component", "mcfunction"],
+  "main": "./dist/extension.js",
+  "activationEvents": ["onLanguage:json", "onLanguage:jsonc", "onLanguage:mcfunction", "workspaceContains:**/pack.mcmeta"],
+  "contributes": {
+    "languages": [
+      { "id": "mcfunction", "extensions": [".mcfunction"], "aliases": ["mcfunction", "Minecraft Function"] }
+    ],
+    "commands": [
+      { "command": "itemComponenter.edit", "title": "커서 위치의 아이템 컴포넌트 편집", "category": "Item ComponentER", "icon": "$(symbol-property)" },
+      { "command": "itemComponenter.new", "title": "새 아이템 만들기", "category": "Item ComponentER", "icon": "$(add)" },
+      { "command": "itemComponenter.addComponent", "title": "컴포넌트 빠르게 추가", "category": "Item ComponentER" },
+      { "command": "itemComponenter.selectVersion", "title": "Minecraft 버전 선택", "category": "Item ComponentER" }
+    ],
+    "menus": {
+      "editor/context": [
+        { "command": "itemComponenter.edit", "when": "itemComponenter.supported", "group": "1_modification@90" },
+        { "command": "itemComponenter.addComponent", "when": "itemComponenter.supported", "group": "1_modification@91" }
+      ],
+      "editor/title": [
+        { "command": "itemComponenter.edit", "when": "itemComponenter.supported", "group": "navigation" }
+      ]
+    },
+    "keybindings": [
+      { "command": "itemComponenter.edit", "key": "ctrl+alt+c", "mac": "cmd+alt+c", "when": "editorTextFocus && itemComponenter.supported" }
+    ],
+    "configuration": {
+      "title": "Item ComponentER",
+      "properties": {
+        "itemComponenter.version": {
+          "type": "string",
+          "default": "auto",
+          "enum": ["auto", "1.20.5", "1.21", "1.21.2", "1.21.4", "1.21.5", "1.21.6", "1.21.7", "1.21.9", "1.21.11", "26.1", "26.2", "26.3", "26.4"],
+          "markdownDescription": "Minecraft 버전. `auto`는 가장 가까운 `pack.mcmeta`의 팩 포맷을 사용합니다 (없으면 최신 정식 버전)."
+        },
+        "itemComponenter.openLocation": {
+          "type": "string",
+          "default": "newWindow",
+          "enum": ["newWindow", "beside"],
+          "enumDescriptions": ["별도의 새 창에서 엽니다. 이미 열린 편집기 창이 있으면 그 창의 탭으로 엽니다.", "문서 옆에 나란히 엽니다."],
+          "description": "컴포넌트 편집기를 여는 위치"
+        },
+        "itemComponenter.maximizeNewWindow": { "type": "boolean", "default": true, "description": "새 창으로 열 때 창을 자동으로 최대화합니다." },
+        "itemComponenter.codeLens.enable": { "type": "boolean", "default": true, "description": "아이템 위에 '컴포넌트 편집' 링크를 표시합니다." },
+        "itemComponenter.completion.enable": { "type": "boolean", "default": true, "description": "컴포넌트 자동 완성을 사용합니다." },
+        "itemComponenter.hover.enable": { "type": "boolean", "default": true, "description": "컴포넌트 설명 호버를 표시합니다." },
+        "itemComponenter.diagnostics.enable": { "type": "boolean", "default": true, "description": "컴포넌트 문제를 표시합니다." },
+        "itemComponenter.diagnostics.hints": { "type": "boolean", "default": true, "description": "효과가 없을 수 있는 컴포넌트 등 정보 수준의 안내도 표시합니다." }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "check": "tsc --noEmit",
+    "test": "node scripts/test.mjs",
+    "test:vscode": "npm run build && node scripts/test-vscode.mjs",
+    "update-data": "node scripts/build-data.mjs",
+    "vscode:prepublish": "npm run check && node scripts/build.mjs --minify",
+    "package": "vsce package --no-dependencies --out item-componenter.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "1.90.0",
+    "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0"
+  }
+}
