@@ -1,0 +1,29 @@
+# Publishes to the Visual Studio Marketplace when the version in package.json goes up.
+# Uses Trusted Publishing, so no token is stored in this repository.
+name: Publish
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+concurrency: publish
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npx vsce package --no-dependencies --out extension.vsix
+      # A version that is already published is left alone.
+      - run: npx vsce publish --oidc --skip-duplicate --packagePath extension.vsix

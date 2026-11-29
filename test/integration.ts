@@ -40,7 +40,7 @@ const uiWindows = () => windows().filter((l) => l.includes('컴포넌트: apple'
 export async function run(): Promise<void> {
 	const log: string[] = [];
 	try {
-		const ext = vscode.extensions.getExtension('local.item-componenter')!;
+		const ext = vscode.extensions.getExtension('ddavid050a.item-componenter')!;
 		const api = await ext.activate();
 		const root = vscode.workspace.workspaceFolders![0].uri;
 		const fn = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, 'data/test/function/a.mcfunction'));

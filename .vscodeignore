@@ -3,6 +3,7 @@
 !dist/*.css
 !data/*.json
 !media/*.ps1
+!media/icon.png
 !package.json
 !README.md
 !LICENSE
