@@ -1,4 +1,5 @@
 import type { RawData, WorkspaceIds } from '../core/data.ts';
+import type { Language } from '../core/i18n.ts';
 import type { TargetKind } from '../core/locate.ts';
 import type { Obj } from '../core/value.ts';
 
@@ -7,6 +8,7 @@ export interface ItemState {
 	itemId?: string;
 	count: number;
 	version: string;
+	lang: Language;
 	/** where the version comes from */
 	source: string;
 	/** bound to a document */

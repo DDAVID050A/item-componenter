@@ -1,55 +1,72 @@
-// Opens editor windows. VS Code has no public API for this: a placeholder document is opened through the
-// internal `_workbench.open` command, callers must handle `undefined` (not supported).
-import { execFile } from 'node:child_process';
+// VS Code has no API to maximize a window.
+// Do not use the `auxiliary: { mode }` option of the internal `_workbench.open` command for this: as of 1.148
+// it creates a window that is never painted.
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import * as path from 'node:path';
-import * as vscode from 'vscode';
 
-const SCHEME = 'item-componenter';
-const AUX_WINDOW_GROUP = -3;
-/** VS Code's mode for new windows; 1.148 ignores it on Windows, see `maximize` */
-const MAXIMIZED = 0;
+/** Maximizes new windows as soon as they appear, with a helper process that is started in advance (Windows only). */
+export class Maximizer {
+	private child?: ChildProcessWithoutNullStreams;
+	private started?: Promise<boolean>;
+	private waiting: { prefix: string; done: (line: string | undefined) => void }[] = [];
+	/** Milliseconds between arming and maximizing, for tests */
+	lastDelay?: number;
 
-export function registerPlaceholder(): vscode.Disposable {
-	return vscode.workspace.registerTextDocumentContentProvider(SCHEME, { provideTextDocumentContent: () => '' });
-}
+	constructor(private readonly script: string) {}
 
-const nativeMaximize = () => process.platform === 'win32' && !!process.env.VSCODE_PID;
-
-/**
- * Opens an empty editor window. Close the placeholder once something else was opened in `viewColumn`:
- * a window without editors closes itself.
- */
-export async function openWindow(maximized: boolean): Promise<{ viewColumn: vscode.ViewColumn; close(): Promise<void> } | undefined> {
-	const uri = vscode.Uri.from({ scheme: SCHEME, path: `/아이템 컴포넌트 ${Date.now()}` });
-	const before = vscode.window.tabGroups.all.length;
-	const find = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((t) => t.input instanceof vscode.TabInputText && t.input.uri.toString() === uri.toString());
-	const close = async () => {
-		const t = find();
-		if (t) await vscode.window.tabGroups.close(t);
-	};
-	// Oversized bounds are limited to the screen: the closest to maximized without native help
-	const bounds = nativeMaximize() ? undefined : { x: 0, y: 0, width: 20000, height: 20000 };
-	try {
-		await vscode.commands.executeCommand('_workbench.open', uri, [AUX_WINDOW_GROUP, { preview: false, auxiliary: maximized ? { mode: MAXIMIZED, bounds } : undefined }]);
-	} catch {
-		await close();
-		return undefined;
+	/** Starts the helper; does nothing if it is running or not supported. */
+	start(): Promise<boolean> {
+		if (process.platform !== 'win32' || !process.env.VSCODE_PID) return Promise.resolve(false);
+		return (this.started ??= this.launch(process.env.VSCODE_PID));
 	}
-	// The tab model is updated asynchronously
-	for (let i = 0; i < 40; i++) {
-		// The new group is not necessarily the active one
-		const group = find()?.group;
-		if (group && vscode.window.tabGroups.all.length > before) return { viewColumn: group.viewColumn, close };
-		await new Promise((r) => setTimeout(r, 25));
+	private async launch(pid: string): Promise<boolean> {
+		const powershell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+		const child = spawn(powershell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.script, '-ProcessId', pid], { windowsHide: true });
+		this.child = child;
+		let buffer = '';
+		child.stdout.setEncoding('utf8').on('data', (s: string) => {
+			buffer += s;
+			for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
+				const line = buffer.slice(0, i).trim();
+				buffer = buffer.slice(i + 1);
+				const w = this.waiting.find((x) => x.prefix.split('|').some((p) => line.startsWith(p)));
+				if (!w) continue;
+				this.waiting.splice(this.waiting.indexOf(w), 1);
+				w.done(line);
+			}
+		});
+		child.stderr.setEncoding('utf8').on('data', (s: string) => console.warn('[Item ComponentER]', s));
+		const end = () => {
+			if (this.child !== child) return;
+			this.child = this.started = undefined;
+			this.waiting.splice(0).forEach((w) => w.done(undefined));
+		};
+		child.on('error', end).on('exit', end);
+		child.stdin.on('error', end);
+		return (await this.line('ready', 20000)) !== undefined;
 	}
-	await close();
-	return undefined;
-}
+	private line(prefix: string, timeout: number): Promise<string | undefined> {
+		return new Promise((resolve) => {
+			const w = { prefix, done: (l: string | undefined) => { clearTimeout(timer); resolve(l); } };
+			const timer = setTimeout(() => { this.waiting = this.waiting.filter((x) => x !== w); resolve(undefined); }, timeout);
+			this.waiting.push(w);
+		});
+	}
 
-/** Maximizes the window showing an editor with the given title (Windows only). */
-export function maximize(extensionPath: string, title: string): void {
-	if (!nativeMaximize()) return;
-	const powershell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-	execFile(powershell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(extensionPath, 'media', 'maximize.ps1'), '-ProcessId', process.env.VSCODE_PID!, '-Title', title], { windowsHide: true, timeout: 15000 },
-		(e) => { if (e) console.warn('[Item ComponentER] could not maximize the window', e); });
+	/** Resolves when the next new window will be maximized. Never takes long, even if the helper is not available. */
+	async arm(): Promise<void> {
+		const ready = await Promise.race([this.start(), new Promise<boolean>((r) => setTimeout(() => r(false), 3000))]);
+		if (!ready || !this.child) return;
+		const armed = this.line('armed', 1000);
+		this.child.stdin.write('arm\n');
+		if ((await armed) === undefined) return;
+		void this.line('done|none', 6000).then((l) => { this.lastDelay = l?.startsWith('done') ? Number(l.slice(5)) : undefined; });
+	}
+
+	dispose(): void {
+		const c = this.child;
+		this.child = this.started = undefined;
+		c?.stdin.end();
+		c?.kill();
+	}
 }

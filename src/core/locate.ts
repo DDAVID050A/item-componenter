@@ -1,4 +1,5 @@
 // Finds item component maps inside of JSON files and commands, and writes them back.
+import { tr } from './i18n.ts';
 import { full, short } from './data.ts';
 import { equal, isObj, num, Parser, set, toJson, toSnbt, type Node, type Obj, type ParseError, type Path, type Val } from './value.ts';
 
@@ -73,7 +74,7 @@ export function targetsInTree(root: Node, kind: 'json' | 'snbt', known: (id: str
 			out.push({
 				kind, anchor: n.start, start: n.start, end: n.end, itemId: itemNode?.val as string | undefined, itemRange: itemNode && [itemNode.start, itemNode.end],
 				count: num(prop(n, 'count')?.value?.val), predicate: !id && !isFn,
-				label: isFn ? 'set_components' : id ? String(path.filter((p) => typeof p === 'string').pop() ?? 'item') : '아이템 조건',
+				label: isFn ? 'set_components' : id ? String(path.filter((p) => typeof p === 'string').pop() ?? 'item') : tr('item predicate'),
 				range: cnode && [cnode.start, cnode.end], insertAt: after?.value?.end ?? n.start + 1, entries, components: mapOf(entries), errors: [], closed: cnode ? !!cnode.closed : true,
 			});
 		}
@@ -151,11 +152,11 @@ export function parseItemArgument(text: string, pos: number, end: number): Targe
 	for (;;) {
 		const c = p.peek();
 		if (c === ']') { p.pos++; t.closed = true; break; }
-		if (c === '') { p.err('닫는 ] 가 없습니다'); break; }
+		if (c === '') { p.err(tr('Missing closing ]')); break; }
 		const start = p.pos;
 		const key = p.match(/!?\s*(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+/y) ?? p.match(/!?\$\([^)]*\)/y);
 		if (!key) {
-			p.err('컴포넌트 이름이 필요합니다');
+			p.err(tr('Expected a component name'));
 			p.pos++;
 			continue;
 		}
@@ -166,20 +167,20 @@ export function parseItemArgument(text: string, pos: number, end: number): Targe
 			p.pos++;
 			e.eq = p.pos;
 			const d = p.peek();
-			if (d === '' || d === ',' || d === ']') p.err('값이 필요합니다');
+			if (d === '' || d === ',' || d === ']') p.err(tr('Expected a value'));
 			else {
 				e.value = p.value();
 				e.end = e.value.end;
 				e.valueText = text.slice(e.value.start, e.value.end);
 			}
-		} else if (!key.startsWith('!')) p.err("'=값' 이 필요합니다", e.keyStart, e.keyEnd);
+		} else if (!key.startsWith('!')) p.err(tr('Expected \'=value\''), e.keyStart, e.keyEnd);
 		const n = p.peek();
 		if (n === ',') {
 			const cp = p.pos++;
-			if (p.peek() === ']') p.err('마지막 쉼표는 허용되지 않습니다', cp, cp + 1);
+			if (p.peek() === ']') p.err(tr('Trailing commas are not allowed'), cp, cp + 1);
 		} else if (n !== ']') {
-			if (n === '') { p.err('닫는 ] 가 없습니다'); break; }
-			p.err("',' 가 필요합니다");
+			if (n === '') { p.err(tr('Missing closing ]')); break; }
+			p.err(tr('Expected \',\''));
 			p.pos++;
 		}
 	}
@@ -336,10 +337,10 @@ export function outputs(itemId: string, components: Obj, count = 1, legacyIngred
 		{ id: 'give', label: '/give', text: `give @s ${arg}${count !== 1 ? ` ${count}` : ''}`, lang: 'mcfunction' },
 		{ id: 'replace', label: 'item replace', text: `item replace entity @s weapon.mainhand with ${arg}${count !== 1 ? ` ${count}` : ''}`, lang: 'mcfunction' },
 		{ id: 'summon', label: 'summon', text: `summon item ~ ~ ~ {Item:${toSnbt({ id: itemId, count, ...(has ? { components } : {}) })}}`, lang: 'mcfunction' },
-		{ id: 'stack', label: '아이템 JSON', text: toJson(stack), lang: 'json' },
-		{ id: 'recipe', label: '조합법', text: toJson({ type: 'minecraft:crafting_shapeless', category: 'misc', ingredients: [legacyIngredients ? { item: 'minecraft:stick' } : 'minecraft:stick'], result: stack }), lang: 'json' },
-		{ id: 'loot', label: '루트 테이블', text: toJson({ pools: [{ rolls: 1, entries: [{ type: 'minecraft:item', name: itemId, ...(has ? { functions: [{ function: 'minecraft:set_components', components }] } : {}) }] }] }), lang: 'json' },
-		{ id: 'modifier', label: '아이템 수정자', text: toJson({ function: 'minecraft:set_components', components }), lang: 'json' },
-		{ id: 'predicate', label: '아이템 조건', text: toJson({ items: itemId, components: plainComponents }), lang: 'json' },
+		{ id: 'stack', label: tr('Item JSON'), text: toJson(stack), lang: 'json' },
+		{ id: 'recipe', label: tr('Recipe'), text: toJson({ type: 'minecraft:crafting_shapeless', category: 'misc', ingredients: [legacyIngredients ? { item: 'minecraft:stick' } : 'minecraft:stick'], result: stack }), lang: 'json' },
+		{ id: 'loot', label: tr('Loot table'), text: toJson({ pools: [{ rolls: 1, entries: [{ type: 'minecraft:item', name: itemId, ...(has ? { functions: [{ function: 'minecraft:set_components', components }] } : {}) }] }] }), lang: 'json' },
+		{ id: 'modifier', label: tr('Item modifier'), text: toJson({ function: 'minecraft:set_components', components }), lang: 'json' },
+		{ id: 'predicate', label: tr('item predicate'), text: toJson({ items: itemId, components: plainComponents }), lang: 'json' },
 	];
 }

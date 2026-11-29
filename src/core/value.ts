@@ -1,4 +1,5 @@
 // Value model + tolerant JSON / SNBT parser with source positions + serializers.
+import { tr } from './i18n.ts';
 
 export const RAW = '\u0000raw';
 export const ARR = '\u0000arr';
@@ -74,7 +75,7 @@ export class Parser {
 		if (c === '"' || (this.snbt && c === "'")) return this.string();
 		if (this.snbt && this.text.startsWith('$(', this.pos)) return this.bare();
 		if (/[A-Za-z0-9+\-._]/.test(c)) return this.bare();
-		this.err('값이 필요합니다');
+		this.err(tr('Expected a value'));
 		return { kind: 'error', start: this.pos, end: this.pos, val: null };
 	}
 
@@ -85,34 +86,34 @@ export class Parser {
 		for (;;) {
 			const c = this.peek();
 			if (c === '}') { this.pos++; n.closed = true; break; }
-			if (c === '') { this.err('닫는 } 가 없습니다'); break; }
+			if (c === '') { this.err(tr('Missing closing }')); break; }
 			const ks = this.pos;
 			let key: string;
 			if (c === '"' || (this.snbt && c === "'")) key = this.string().val as string;
 			else {
 				const m = this.match(/[A-Za-z0-9_+\-.$()]+/y);
 				if (!m) {
-					if (c === ',') { this.err('키가 필요합니다'); this.pos++; continue; }
-					this.err('키가 필요합니다');
+					if (c === ',') { this.err(tr('Expected a key')); this.pos++; continue; }
+					this.err(tr('Expected a key'));
 					if (c === ']' || c === ')') break;
 					this.pos++;
 					continue;
 				}
-				if (!this.snbt) this.err('키는 큰따옴표로 감싸야 합니다', ks, this.pos);
+				if (!this.snbt) this.err(tr('Keys must be enclosed in double quotes'), ks, this.pos);
 				key = m;
 			}
 			const p: Prop = { key, keyStart: ks, keyEnd: this.pos };
 			n.props!.push(p);
 			if (this.peek() !== ':') {
-				this.err("':' 이 필요합니다", p.keyEnd, Math.min(p.keyEnd + 1, this.end));
+				this.err(tr('Expected \':\''), p.keyEnd, Math.min(p.keyEnd + 1, this.end));
 			} else {
 				this.pos++;
 				p.colon = this.pos;
 				const d = this.peek();
-				if (d === '' || d === ',' || d === '}') this.err('값이 필요합니다');
+				if (d === '' || d === ',' || d === '}') this.err(tr('Expected a value'));
 				else {
 					p.value = this.value();
-					if (Object.prototype.hasOwnProperty.call(val, key)) this.err(`중복된 키: ${key}`, p.keyStart, p.keyEnd);
+					if (Object.prototype.hasOwnProperty.call(val, key)) this.err(tr('Duplicate key: {0}', key), p.keyStart, p.keyEnd);
 					Object.defineProperty(val, key, { value: p.value.val, enumerable: true, configurable: true, writable: true });
 					if (p.value.kind === 'error') { if (this.pos < this.end && !'},]'.includes(this.text[this.pos])) this.pos++; }
 				}
@@ -120,10 +121,10 @@ export class Parser {
 			const e = this.peek();
 			if (e === ',') {
 				const cp = this.pos++;
-				if (!this.snbt && this.peek() === '}') this.err('마지막 쉼표는 허용되지 않습니다', cp, cp + 1);
+				if (!this.snbt && this.peek() === '}') this.err(tr('Trailing commas are not allowed'), cp, cp + 1);
 			} else if (e !== '}') {
-				if (e === '' || e === ']') { this.err('닫는 } 가 없습니다'); break; }
-				this.err("',' 가 필요합니다");
+				if (e === '' || e === ']') { this.err(tr('Missing closing }')); break; }
+				this.err(tr('Expected \',\''));
 				if (!/["'A-Za-z0-9_]/.test(e)) this.pos++;
 			}
 		}
@@ -142,17 +143,17 @@ export class Parser {
 		for (;;) {
 			const c = this.peek();
 			if (c === ']') { this.pos++; n.closed = true; break; }
-			if (c === '') { this.err('닫는 ] 가 없습니다'); break; }
+			if (c === '') { this.err(tr('Missing closing ]')); break; }
 			const before = this.pos;
 			const v = this.value();
 			if (v.kind !== 'error') n.items!.push(v);
 			const e = this.peek();
 			if (e === ',') {
 				const cp = this.pos++;
-				if (!this.snbt && this.peek() === ']') this.err('마지막 쉼표는 허용되지 않습니다', cp, cp + 1);
+				if (!this.snbt && this.peek() === ']') this.err(tr('Trailing commas are not allowed'), cp, cp + 1);
 			} else if (e !== ']') {
-				if (e === '' || e === '}') { this.err('닫는 ] 가 없습니다'); break; }
-				if (v.kind !== 'error') this.err("',' 가 필요합니다");
+				if (e === '' || e === '}') { this.err(tr('Missing closing ]')); break; }
+				if (v.kind !== 'error') this.err(tr('Expected \',\''));
 				if (this.pos === before) this.pos++;
 			}
 		}
@@ -182,7 +183,7 @@ export class Parser {
 					s += cp <= 0x10ffff ? String.fromCodePoint(cp) : '�';
 					this.pos += m[0].length;
 				} else if (e !== undefined && e in simple) { s += simple[e]; this.pos += 2; } else {
-					this.err('잘못된 이스케이프', this.pos, this.pos + 2);
+					this.err(tr('Invalid escape sequence'), this.pos, this.pos + 2);
 					s += e ?? '';
 					this.pos += 2;
 				}
@@ -192,7 +193,7 @@ export class Parser {
 			this.pos++;
 		}
 		if (this.pos > this.end) this.pos = this.end;
-		if (!closed) this.err('닫는 따옴표가 없습니다', start, this.pos);
+		if (!closed) this.err(tr('Missing closing quote'), start, this.pos);
 		return { kind: 'string', start, end: this.pos, val: s, quoted: true, closed };
 	}
 
@@ -209,7 +210,7 @@ export class Parser {
 			if (m) t += m;
 		}
 		if (t === '') {
-			this.err('값이 필요합니다');
+			this.err(tr('Expected a value'));
 			return { kind: 'error', start, end: this.pos, val: null };
 		}
 		const mk = (kind: Node['kind'], val: Val): Node => ({ kind, start, end: this.pos, val });
@@ -217,14 +218,14 @@ export class Parser {
 		if (!this.snbt) {
 			if (t === 'null') return mk('literal', null);
 			if (/^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/.test(t)) return mk('number', keepNumber(t));
-			this.err(`잘못된 JSON 값: ${t}`, start, this.pos);
+			this.err(tr('Invalid JSON value: {0}', t), start, this.pos);
 			return mk('error', t);
 		}
 		if (t.includes('$(') || t.includes('(')) return mk('number', { [RAW]: t });
 		if (rawNumber(t) !== undefined) return mk('number', keepNumber(t));
 		if (this.text[this.pos] === ':' && /^[a-z0-9_.-]+$/.test(t)) {
 			const m = this.match(/:[a-z0-9_./-]*/y)!;
-			this.err('":" 이 포함된 문자열은 따옴표로 감싸야 합니다', start, this.pos);
+			this.err(tr('Strings containing ":" must be quoted'), start, this.pos);
 			return mk('string', t + m);
 		}
 		return mk('string', t);
@@ -248,7 +249,7 @@ export function parse(text: string, snbt: boolean): { node: Node; errors: ParseE
 	const p = new Parser(text, 0, snbt);
 	const node = p.value();
 	p.ws();
-	if (p.pos < text.length) p.err('예상하지 못한 문자', p.pos, text.length);
+	if (p.pos < text.length) p.err(tr('Unexpected characters'), p.pos, text.length);
 	return { node, errors: p.errors };
 }
 

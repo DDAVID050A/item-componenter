@@ -1,7 +1,8 @@
 // Editor independent completion and hover.
+import { tr } from './i18n.ts';
 import { rangeText, TRANSIENT, type Engine, type Ref, type Resolved } from './engine.ts';
 import { full, short } from './data.ts';
-import { info } from './ko.ts';
+import { info } from './info.ts';
 import { initialValue } from './presets.ts';
 import { keyFor, suitsItem } from './rules.ts';
 import type { Entry, Target } from './locate.ts';
@@ -80,7 +81,7 @@ export function complete(engine: Engine, t: Target, c: Cursor): Suggestion[] {
 				out.push({ label: id, insert: c.hasValue ? k : t.kind === 'command' ? `${k}=${v}` : `${k}:${json ? ' ' : ''}${v}`, filter: `${json ? '"' : ''}${id} ${key}`, detail: info(id)?.name, doc, kind: 'component', sort: (unsuitable ? '2' : '0') + id, unsuitable });
 				if (!t.predicate && t.itemId && engine.data.defaults(t.itemId)?.[id] !== undefined) {
 					const rk = json || t.kind === 'snbt' ? JSON.stringify('!' + key) : '!' + id;
-					out.push({ label: '!' + id, insert: c.hasValue || t.kind === 'command' ? rk : `${rk}:${json ? ' ' : ''}{}`, filter: `${json ? '"' : ''}!${id} !${key}`, detail: '기본 컴포넌트 제거', doc, kind: 'component', sort: '3' + id });
+					out.push({ label: '!' + id, insert: c.hasValue || t.kind === 'command' ? rk : `${rk}:${json ? ' ' : ''}{}`, filter: `${json ? '"' : ''}!${id} !${key}`, detail: tr('remove default component'), doc, kind: 'component', sort: '3' + id });
 				}
 			}
 		}
@@ -100,7 +101,7 @@ export function complete(engine: Engine, t: Target, c: Cursor): Suggestion[] {
 				for (const f of r.fields) {
 					if (present.includes(f.key) && !c.hasValue || f.deprecated || out.some((o) => o.label === f.key)) continue;
 					const k = json ? JSON.stringify(f.key) : /^[A-Za-z0-9._+-]+$/.test(f.key) ? f.key : JSON.stringify(f.key);
-					out.push({ label: f.key, insert: c.hasValue ? k : `${k}:${json ? ' ' : ''}${write(engine.generate(f.type))}`, filter: json ? JSON.stringify(f.key) : f.key, detail: `${f.optional ? '선택' : '필수'} · ${typeText(engine, f.type)}`, doc: f.desc, kind: 'field', sort: (f.optional ? '1' : '0') + f.key, required: !f.optional });
+					out.push({ label: f.key, insert: c.hasValue ? k : `${k}:${json ? ' ' : ''}${write(engine.generate(f.type))}`, filter: json ? JSON.stringify(f.key) : f.key, detail: `${f.optional ? tr('optional') : tr('required')} · ${typeText(engine, f.type)}`, doc: f.desc, kind: 'field', sort: (f.optional ? '1' : '0') + f.key, required: !f.optional });
 				}
 				for (const d of r.dyn) {
 					for (const s of values(engine, d.keyType, undefined)) {
@@ -141,17 +142,17 @@ export function values(engine: Engine, ref: Ref, value: Val | undefined, depth =
 	}
 }
 
-/** Short type description such as `정수 (1 이상)`. */
+/** Short type description such as `integer (≥ 1)`. */
 export function typeText(engine: Engine, ref: Ref, depth = 0): string {
 	const r = engine.resolve(ref);
 	switch (r.kind) {
 		case 'number': return `${engine.typeName(r)}${r.range ? ` (${rangeText(r.range)})` : ''}`;
-		case 'string': return r.attrs.id?.registry ? `${r.attrs.id.registry} ID${r.attrs.id.tags ? (r.attrs.id.tags === 'required' ? ' 태그' : ' 또는 #태그') : ''}` : r.attrs.text_component ? 'JSON 텍스트 문자열' : r.len ? `문자열 (길이 ${rangeText(r.len)})` : '문자열';
-		case 'enum': return depth ? '선택지' : r.values.slice(0, 6).map((v) => v.value).join(' | ') + (r.values.length > 6 ? ' …' : '');
-		case 'list': return `${typeText(engine, r.item, depth + 1)} 목록${r.len ? ` (개수 ${rangeText(r.len)})` : ''}`;
-		case 'array': return `${r.num} 배열${r.len ? ` (개수 ${rangeText(r.len)})` : ''}`;
-		case 'union': return depth > 1 ? '여러 형식' : [...new Set(r.members.map((m) => typeText(engine, m, depth + 1)))].slice(0, 4).join(' 또는 ');
-		case 'struct': return r.name ? `객체 ${r.name}` : '객체';
+		case 'string': return r.attrs.id?.registry ? `${r.attrs.id.registry} ID${r.attrs.id.tags ? (r.attrs.id.tags === 'required' ? tr(' tag') : tr(' or #tag')) : ''}` : r.attrs.text_component ? tr('JSON text string') : r.len ? tr('string (length {0})', rangeText(r.len)) : tr('string');
+		case 'enum': return depth ? tr('choice') : r.values.slice(0, 6).map((v) => v.value).join(' | ') + (r.values.length > 6 ? ' …' : '');
+		case 'list': return tr('list of {0}{1}', typeText(engine, r.item, depth + 1), r.len ? tr(' (count {0})', rangeText(r.len)) : '');
+		case 'array': return tr('{0} array{1}', r.num, r.len ? tr(' (count {0})', rangeText(r.len)) : '');
+		case 'union': return depth > 1 ? tr('several types') : [...new Set(r.members.map((m) => typeText(engine, m, depth + 1)))].slice(0, 4).join(tr(' or '));
+		case 'struct': return r.name ? tr('object {0}', r.name) : tr('object');
 		default: return engine.typeName(r);
 	}
 }
@@ -165,13 +166,13 @@ export function componentDoc(engine: Engine, id: string): string {
 	const ref = engine.component(id, {});
 	if (ref) {
 		const r = engine.resolve(ref);
-		lines.push(`형식: ${typeText(engine, ref)}`);
+		lines.push(tr('Type: {0}', typeText(engine, ref)));
 		const struct = r.kind === 'struct' ? r : undefined;
 		if (struct) {
 			const req = struct.fields.filter((f) => !f.optional).map((f) => `\`${f.key}\``);
 			const opt = struct.fields.filter((f) => f.optional).map((f) => `\`${f.key}\``);
-			if (req.length) lines.push(`필수: ${req.join(', ')}`);
-			if (opt.length) lines.push(`선택: ${opt.join(', ')}`);
+			if (req.length) lines.push(tr('Required: {0}', req.join(', ')));
+			if (opt.length) lines.push(tr('Optional: {0}', opt.join(', ')));
 		}
 	}
 	return lines.join('\n\n');
@@ -183,7 +184,7 @@ export function hover(engine: Engine, t: Target, c: Cursor, offset: number): { t
 		const e = t.entries.find((x) => offset >= x.keyStart && offset <= x.keyEnd);
 		if (!e) return undefined;
 		const id = short(e.key.replace(/^!/, ''));
-		return engine.componentDispatch(id) ? { text: (e.key.startsWith('!') ? '*기본 컴포넌트 제거*\n\n' : '') + componentDoc(engine, id), start: e.keyStart, end: e.keyEnd } : undefined;
+		return engine.componentDispatch(id) ? { text: (e.key.startsWith('!') ? tr('*Removes the default component*\n\n') : '') + componentDoc(engine, id), start: e.keyStart, end: e.keyEnd } : undefined;
 	}
 	const objPath = c.at === 'key' ? c.path : c.path.slice(0, -1);
 	const key = c.at === 'key' ? keyText(t, c) : c.path[c.path.length - 1];
@@ -199,7 +200,7 @@ export function hover(engine: Engine, t: Target, c: Cursor, offset: number): { t
 	if (r.kind !== 'struct') return undefined;
 	const f = r.fields.find((x) => x.key === key);
 	if (!f) return undefined;
-	return { text: `\`${key}\` · **${f.optional ? '선택' : '필수'}** · ${typeText(engine, f.type)}${f.desc ? `\n\n${f.desc}` : ''}`, start: c.start, end: c.end };
+	return { text: `\`${key}\` · **${f.optional ? tr('optional') : tr('required')}** · ${typeText(engine, f.type)}${f.desc ? `\n\n${f.desc}` : ''}`, start: c.start, end: c.end };
 }
 function keyText(t: Target, c: Cursor): string | undefined {
 	let found: string | undefined;

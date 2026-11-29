@@ -1,6 +1,7 @@
+import { language, setLanguage, tr } from '../core/i18n.ts';
 import { GameData, full, short, type RawData, type WorkspaceIds } from '../core/data.ts';
 import { Engine, TRANSIENT, type Fix, type FixOp, type Issue } from '../core/engine.ts';
-import { CATEGORIES, info, type Category } from '../core/ko.ts';
+import { categories, info, type Category } from '../core/info.ts';
 import { outputs } from '../core/locate.ts';
 import { additionOps, fixAll, suitsItem, validateComponents, type Context } from '../core/rules.ts';
 import { clone, equal, get, set, type Obj, type Path, type Val } from '../core/value.ts';
@@ -19,6 +20,10 @@ let state: ItemState;
 const ui = { search: '', onlySuitable: true, output: 'give', showOutput: false, collapsed: new Set<string>(), rawCards: new Set<string>() };
 const $ = (sel: string) => document.querySelector(sel) as HTMLElement;
 
+function applyLanguage() {
+	setLanguage(state.lang);
+	document.documentElement.lang = language();
+}
 function makeEngine() {
 	if (engine?.data.version !== state.version) engine = new Engine(new GameData(raw, state.version));
 	engine.data.workspace = workspace;
@@ -100,10 +105,10 @@ function renderAll() {
 		h('header', { id: 'top' }),
 		h('div', { id: 'banner' }),
 		h('div', { id: 'body' },
-			h('nav', { id: 'side', 'aria-label': '컴포넌트 목록' },
+			h('nav', { id: 'side', 'aria-label': tr('Component list') },
 				h('div', { class: 'side-head' },
-					h('input', { type: 'search', id: 'search', placeholder: '컴포넌트 검색', 'aria-label': '컴포넌트 검색', value: ui.search, oninput: (e: Event) => { ui.search = (e.target as HTMLInputElement).value; renderSide(); } }),
-					h('label', { class: 'small-check' }, h('input', { type: 'checkbox', checked: ui.onlySuitable, onchange: (e: Event) => { ui.onlySuitable = (e.target as HTMLInputElement).checked; renderSide(); } }), '이 아이템에 맞는 것만')),
+					h('input', { type: 'search', id: 'search', placeholder: tr('Search components'), 'aria-label': tr('Search components'), value: ui.search, oninput: (e: Event) => { ui.search = (e.target as HTMLInputElement).value; renderSide(); } }),
+					h('label', { class: 'small-check' }, h('input', { type: 'checkbox', checked: ui.onlySuitable, onchange: (e: Event) => { ui.onlySuitable = (e.target as HTMLInputElement).checked; renderSide(); } }), tr('Only those suited to this item'))),
 				h('div', { id: 'side-list' })),
 			h('main', { id: 'main' }, h('section', { id: 'issues', 'aria-live': 'polite' }), h('section', { id: 'cards' }))),
 		h('footer', { id: 'output' }),
@@ -119,23 +124,23 @@ function renderAll() {
 
 function renderTop() {
 	const versions = [...raw.registries.versions].reverse();
-	const version = h('select', { title: `Minecraft 버전 (${state.source})`, 'aria-label': 'Minecraft 버전', onchange: (e: Event) => post({ type: 'version', version: (e.target as HTMLSelectElement).value }) },
-		h('option', { value: 'auto' }, '자동'), ...versions.map((v) => h('option', { value: v.id, selected: v.id === state.version }, v.release ? v.id : `${v.id} (사전 출시)`)));
+	const version = h('select', { title: tr('Minecraft version ({0})', state.source), 'aria-label': tr('Minecraft version'), onchange: (e: Event) => post({ type: 'version', version: (e.target as HTMLSelectElement).value }) },
+		h('option', { value: 'auto' }, tr('Auto')), ...versions.map((v) => h('option', { value: v.id, selected: v.id === state.version }, v.release ? v.id : tr('{0} (pre-release)', v.id))));
 	version.value = state.version;
 	const canItem = !state.bound || state.canChangeItem;
 	const item = canItem
 		? combo(state.itemId ?? '', () => engine.data.ids('item').map((value) => ({ value })), {
-			placeholder: 'minecraft:아이템', 'aria-label': '아이템', class: 'item-id',
+			placeholder: tr('minecraft:item'), 'aria-label': tr('Item'), class: 'item-id',
 			onvalue: (v: string, done: boolean) => {
 				if (!done || !v || v === state.itemId) return;
 				state = { ...state, itemId: v };
 				renderSide(); renderCards(); changed();
 			},
 		})
-		: h('span', { class: 'item-label' }, state.itemId ?? (state.predicate ? '아이템 조건' : state.label ?? '아이템'));
-	const count = !state.bound ? h('input', { type: 'number', min: 1, max: 99, value: String(state.count), title: '개수', 'aria-label': '개수', class: 'count', oninput: (e: Event) => { const n = Math.round(Number((e.target as HTMLInputElement).value)); if (n >= 1 && n <= 99) { state = { ...state, count: n }; changed(); } } }) : undefined;
+		: h('span', { class: 'item-label' }, state.itemId ?? (state.predicate ? tr('item predicate') : state.label ?? tr('Item')));
+	const count = !state.bound ? h('input', { type: 'number', min: 1, max: 99, value: String(state.count), title: tr('Count'), 'aria-label': tr('Count'), class: 'count', oninput: (e: Event) => { const n = Math.round(Number((e.target as HTMLInputElement).value)); if (n >= 1 && n <= 99) { state = { ...state, count: n }; changed(); } } }) : undefined;
 	$('#top').replaceChildren(item, count ?? '', h('span', { class: 'grow' }), version,
-		state.file ? h('button', { type: 'button', class: 'link', title: '문서에서 보기', onclick: () => post({ type: 'reveal' }) }, state.file) : h('span', { class: 'hint' }, '새 아이템'));
+		state.file ? h('button', { type: 'button', class: 'link', title: tr('Show in document'), onclick: () => post({ type: 'reveal' }) }, state.file) : h('span', { class: 'hint' }, tr('New item')));
 	$('#banner').replaceChildren(...(state.broken ? [h('div', { class: 'broken', role: 'alert' }, state.broken)] : []));
 	document.body.classList.toggle('is-broken', !!state.broken);
 }
@@ -161,26 +166,26 @@ function renderSide() {
 		const removed = key?.startsWith('!');
 		const row = h('div', { class: `comp${key ? ' on' : ''}${removed ? ' removed' : ''}${suits ? '' : ' unsuitable'}`, 'data-comp': id },
 			h('button', {
-				type: 'button', class: 'comp-main', title: `${id}\n${i?.desc ?? ''}${isDefault ? `\n\n${short(state.itemId!)}의 기본 컴포넌트` : ''}`,
+				type: 'button', class: 'comp-main', title: `${id}\n${i?.desc ?? ''}${isDefault ? tr('\n\nDefault component of {0}', short(state.itemId!)) : ''}`,
 				onclick: () => {
 					if (!key) return addComponent(id);
 					const el = document.querySelector(`[data-card="${CSS.escape(key)}"]`);
 					el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 				},
 			}, h('span', { class: 'comp-name' }, i?.name ?? id), h('span', { class: 'comp-id' }, id)),
-			isDefault && !key ? h('span', { class: 'dot', title: '기본값 있음' }) : undefined,
-			key ? h('button', { type: 'button', class: 'icon', title: '목록에서 제거', 'aria-label': `${id} 제거`, onclick: () => applyOps([{ path: [key] }]) }, '✕')
-				: isDefault && !state.predicate ? h('button', { type: 'button', class: 'icon', title: '아이템의 기본 컴포넌트를 없앱니다', 'aria-label': `기본 ${id} 없애기`, onclick: () => applyOps([{ path: ['!' + full(id)], value: {} }], '!' + full(id)) }, '⊘') : undefined);
+			isDefault && !key ? h('span', { class: 'dot', title: tr('Has a default value') }) : undefined,
+			key ? h('button', { type: 'button', class: 'icon', title: tr('Remove from the list'), 'aria-label': tr('Remove {0}', id), onclick: () => applyOps([{ path: [key] }]) }, '✕')
+				: isDefault && !state.predicate ? h('button', { type: 'button', class: 'icon', title: tr('Remove this default component from the item'), 'aria-label': tr('Remove default {0}', id), onclick: () => applyOps([{ path: ['!' + full(id)], value: {} }], '!' + full(id)) }, '⊘') : undefined);
 		const cat = i?.cat ?? 'misc';
 		(groups.get(cat) ?? groups.set(cat, []).get(cat)!).push(row);
 	}
 	const out: HTMLElement[] = [];
-	for (const [cat, name] of Object.entries(CATEGORIES) as [Category, string][]) {
+	for (const [cat, name] of Object.entries(categories()) as [Category, string][]) {
 		const rows = groups.get(cat);
 		if (rows) out.push(h('h3', {}, name), ...rows);
 	}
-	if (hidden) out.push(h('p', { class: 'hint' }, `이 아이템에 맞지 않는 ${hidden}개 숨김`));
-	if (!out.length) out.push(h('p', { class: 'hint' }, '검색 결과가 없습니다.'));
+	if (hidden) out.push(h('p', { class: 'hint' }, tr('{0} hidden because they do not suit this item', hidden)));
+	if (!out.length) out.push(h('p', { class: 'hint' }, tr('No results.')));
 	list.replaceChildren(...out);
 	list.scrollTop = scroll;
 }
@@ -191,7 +196,7 @@ function renderCards() {
 	const el = $('#cards');
 	const scroll = el.scrollTop;
 	const keys = Object.keys(state.components);
-	el.replaceChildren(...(keys.length ? keys.map(card) : [h('div', { class: 'empty' }, h('p', {}, '아직 컴포넌트가 없습니다.'), h('p', { class: 'hint' }, '왼쪽 목록에서 컴포넌트를 선택하면 필수 값과 함께 필요한 컴포넌트까지 자동으로 채워집니다.'))]));
+	el.replaceChildren(...(keys.length ? keys.map(card) : [h('div', { class: 'empty' }, h('p', {}, tr('There are no components yet.')), h('p', { class: 'hint' }, tr('Select components in the list. Their required values and the components they need are filled in automatically.')))]));
 	el.scrollTop = scroll;
 	paintIssues();
 }
@@ -224,18 +229,18 @@ function card(key: string): HTMLElement {
 	const def = engine.data.defaults(state.itemId)?.[id];
 	const collapsed = ui.collapsed.has(key);
 	const body = removal
-		? h('div', { class: 'hint' }, '아이템이 기본으로 가진 이 컴포넌트를 없앱니다.')
+		? h('div', { class: 'hint' }, tr('Removes this component, which the item has by default.'))
 		: isRaw ? rawInput(host, [key], state.components[key]) : form(host, ref!, [key]);
 	const tool = (text: string, title: string, onclick: () => void, cls = '') => h('button', { type: 'button', class: `tool ${cls}`, title, onclick }, text);
 	return h('article', { class: `card${removal ? ' removal' : ''}${collapsed ? ' collapsed' : ''}`, 'data-card': key },
 		h('div', { class: 'card-head' },
-			h('button', { type: 'button', class: 'icon fold', title: collapsed ? '펼치기' : '접기', 'aria-expanded': String(!collapsed), onclick: () => { if (collapsed) ui.collapsed.delete(key); else ui.collapsed.add(key); renderCard(key); } }, collapsed ? '▸' : '▾'),
-			h('div', { class: 'card-title' }, h('strong', {}, (removal ? '제거: ' : '') + (i?.name ?? id)), h('code', {}, key)),
-			!removal && ref ? tool(isRaw ? '폼' : '원본', isRaw ? '폼으로 편집' : '원본 값을 직접 편집', () => { if (isRaw) ui.rawCards.delete(key); else ui.rawCards.add(key); renderCard(key); }) : undefined,
-			!removal && def !== undefined && def !== null && !equal(def, state.components[key]) ? tool('기본값', `${short(state.itemId!)}의 기본값으로 되돌리기`, () => applyOps([{ path: [key], value: clone(def) }])) : undefined,
-			tool('✕', '컴포넌트 제거', () => applyOps([{ path: [key] }]), 'danger')),
+			h('button', { type: 'button', class: 'icon fold', title: collapsed ? tr('Expand') : tr('Collapse'), 'aria-expanded': String(!collapsed), onclick: () => { if (collapsed) ui.collapsed.delete(key); else ui.collapsed.add(key); renderCard(key); } }, collapsed ? '▸' : '▾'),
+			h('div', { class: 'card-title' }, h('strong', {}, (removal ? tr('Remove: ') : '') + (i?.name ?? id)), h('code', {}, key)),
+			!removal && ref ? tool(isRaw ? tr('Form') : tr('Raw'), isRaw ? tr('Edit as a form') : tr('Edit the raw value'), () => { if (isRaw) ui.rawCards.delete(key); else ui.rawCards.add(key); renderCard(key); }) : undefined,
+			!removal && def !== undefined && def !== null && !equal(def, state.components[key]) ? tool(tr('default'), tr('Reset to the default of {0}', short(state.itemId!)), () => applyOps([{ path: [key], value: clone(def) }])) : undefined,
+			tool('✕', tr('Remove component'), () => applyOps([{ path: [key] }]), 'danger')),
 		collapsed ? undefined : h('div', { class: 'card-body' },
-			i || doc ? h('div', { class: 'desc' }, ...(i ? [document.createTextNode(i.desc)] : []), ...(doc ? [h('details', { class: 'doc' }, h('summary', {}, '원문 설명'), h('div', {}, ...rich(doc)))] : [])) : undefined,
+			i || doc ? h('div', { class: 'desc' }, ...(i ? [document.createTextNode(i.desc)] : []), ...(doc ? [h('details', { class: 'doc' }, h('summary', {}, tr('Description from mcdoc')), h('div', {}, ...rich(doc)))] : [])) : undefined,
 			h('div', { class: 'card-issues' }), body));
 }
 
@@ -251,17 +256,17 @@ function refreshIssues() {
 	else {
 		const fixable = issues.filter((i) => i.severity !== 'info' && i.fixes?.some((f) => f.preferred)).length;
 		el.replaceChildren(h('div', { class: 'summary' },
-			n('error') + n('warning') === 0 ? h('span', { class: 'ok' }, '✔ 문제 없음') : undefined,
-			n('error') ? h('span', { class: 'sev-error' }, `✖ 오류 ${n('error')}`) : undefined,
-			n('warning') ? h('span', { class: 'sev-warning' }, `▲ 경고 ${n('warning')}`) : undefined,
-			n('info') ? h('span', { class: 'sev-info' }, `ℹ 안내 ${n('info')}`) : undefined,
+			n('error') + n('warning') === 0 ? h('span', { class: 'ok' }, tr('✔ No problems')) : undefined,
+			n('error') ? h('span', { class: 'sev-error' }, tr('✖ Errors {0}', n('error'))) : undefined,
+			n('warning') ? h('span', { class: 'sev-warning' }, tr('▲ Warnings {0}', n('warning'))) : undefined,
+			n('info') ? h('span', { class: 'sev-info' }, tr('ℹ Hints {0}', n('info'))) : undefined,
 			h('span', { class: 'grow' }),
-			fixable ? h('button', { type: 'button', class: 'primary small', onclick: () => { state = { ...state, components: fixAll(engine, ctx()) }; renderSide(); renderCards(); changed(); } }, `모두 자동 수정 (${fixable})`) : undefined));
+			fixable ? h('button', { type: 'button', class: 'primary small', onclick: () => { state = { ...state, components: fixAll(engine, ctx()) }; renderSide(); renderCards(); changed(); } }, tr('Fix all ({0})', fixable)) : undefined));
 	}
 	paintIssues();
 }
 function issueRow(i: Issue): HTMLElement {
-	return h('div', { class: `issue sev-${i.severity}` }, h('span', { class: 'sev-icon', 'aria-label': { error: '오류', warning: '경고', info: '안내' }[i.severity] }, ICON[i.severity]),
+	return h('div', { class: `issue sev-${i.severity}` }, h('span', { class: 'sev-icon', 'aria-label': { error: tr('Error'), warning: tr('Warning'), info: tr('Hint') }[i.severity] }, ICON[i.severity]),
 		h('span', { class: 'grow' }, i.message), ...(i.fixes ?? []).slice(0, 3).map((f: Fix) => h('button', { type: 'button', class: 'secondary small', onclick: () => applyOps(f.ops) }, f.title)));
 }
 /** Shows issues next to the closest rendered field. */
@@ -293,13 +298,13 @@ function renderOutput() {
 	const cur = out.find((o) => o.id === ui.output) ?? out[0];
 	el.replaceChildren(
 		h('div', { class: 'out-head' },
-			h('button', { type: 'button', class: 'link', 'aria-expanded': String(ui.showOutput), onclick: () => { ui.showOutput = !ui.showOutput; renderOutput(); } }, `${ui.showOutput ? '▾' : '▸'} 내보내기`),
+			h('button', { type: 'button', class: 'link', 'aria-expanded': String(ui.showOutput), onclick: () => { ui.showOutput = !ui.showOutput; renderOutput(); } }, tr('{0} Export', ui.showOutput ? '▾' : '▸')),
 			...(ui.showOutput ? out.map((o) => h('button', { type: 'button', class: `tab${o === cur ? ' on' : ''}`, onclick: () => { ui.output = o.id; renderOutput(); } }, o.label)) : []),
 			h('span', { class: 'grow' }),
-			h('button', { type: 'button', class: 'secondary small', onclick: () => post({ type: 'copy', text: cur.text }) }, `${cur.label} 복사`),
+			h('button', { type: 'button', class: 'secondary small', onclick: () => post({ type: 'copy', text: cur.text }) }, tr('Copy {0}', cur.label)),
 			...(ui.showOutput ? [
-				h('button', { type: 'button', class: 'secondary small', onclick: () => post({ type: 'insert', text: cur.text }) }, '커서에 삽입'),
-				h('button', { type: 'button', class: 'secondary small', onclick: () => post({ type: 'newFile', text: cur.text, lang: cur.lang }) }, '새 파일'),
+				h('button', { type: 'button', class: 'secondary small', onclick: () => post({ type: 'insert', text: cur.text }) }, tr('Insert at cursor')),
+				h('button', { type: 'button', class: 'secondary small', onclick: () => post({ type: 'newFile', text: cur.text, lang: cur.lang }) }, tr('New file')),
 			] : [])),
 		ui.showOutput ? h('pre', {}, cur.text) : '');
 }
@@ -313,6 +318,7 @@ window.addEventListener('message', (e: MessageEvent<ToWebview>) => {
 		workspace = m.workspace;
 		state = m.state;
 		ui.showOutput = !state.bound;
+		applyLanguage();
 		makeEngine();
 		renderAll();
 	} else if (m.type === 'state' && raw) {
@@ -320,6 +326,7 @@ window.addEventListener('message', (e: MessageEvent<ToWebview>) => {
 		// Keep edits that have not been sent yet
 		state = pending ? { ...m.state, components: state.components, itemId: state.itemId, count: state.count } : m.state;
 		if (m.reset) { clearTimeout(timer); timer = undefined; ui.collapsed.clear(); ui.rawCards.clear(); }
+		applyLanguage();
 		makeEngine();
 		renderAll();
 	} else if (m.type === 'ids') {

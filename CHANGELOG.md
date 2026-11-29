@@ -1,0 +1,14 @@
+# Changelog
+
+## 0.0.2
+
+- Fixed the editor being blank when it opens in a new window.
+- The new window is now maximized as soon as it appears instead of about a second later (Windows only). On other systems it opens at its normal size.
+- The editor, messages and descriptions of components are now in English by default. Added the setting `itemComponenter.language` to switch to Korean.
+- Commands and settings are now in English.
+- Changed the icon.
+- Added acknowledgements to the description.
+
+## 0.0.1
+
+- First release.

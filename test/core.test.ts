@@ -222,8 +222,8 @@ test('hover', () => {
 	const text = 'give @s stick[food={nutrition:1}]';
 	const t = locateFunction(text, known).targets[0];
 	const at = (s: string) => hover(E, t, cursorAt(t, text.indexOf(s) + 1)!, text.indexOf(s) + 1)?.text ?? '';
-	assert.ok(at('food').includes('음식'));
-	assert.ok(at('nutrition').includes('필수'));
+	assert.ok(at('food').includes('Hunger and saturation'));
+	assert.ok(at('nutrition').includes('required'));
 });
 
 test('outputs parse back', () => {

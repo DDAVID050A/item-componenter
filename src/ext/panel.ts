@@ -1,10 +1,11 @@
 // The visual editor: a webview bound to an item in a document, or to a new item.
+import { language, tr } from '../core/i18n.ts';
 import * as vscode from 'vscode';
 import type { ToExtension, ToWebview, ItemState } from '../webview/protocol.ts';
 import { targetAt, writeComponents, writeItem, type Target } from '../core/locate.ts';
 import { equal } from '../core/value.ts';
 import type { Workbench } from './context.ts';
-import { maximize, openWindow } from './window.ts';
+import type { Maximizer } from './window.ts';
 
 interface Show { viewColumn: vscode.ViewColumn; preserveFocus: boolean }
 
@@ -18,6 +19,7 @@ export class EditorPanel {
 	private queued?: Pick<ItemState, 'components' | 'itemId'>;
 	private applying = false;
 
+	static maximizer?: Maximizer;
 	private static opening: Promise<void> = Promise.resolve();
 	/** Opens one after the other, so that a double click does not create two windows. */
 	static open(wb: Workbench, doc?: vscode.TextDocument, target?: Target): Promise<void> {
@@ -47,23 +49,27 @@ export class EditorPanel {
 			new EditorPanel(wb, doc, target, { viewColumn: other.panel.viewColumn!, preserveFocus: false }).inWindow = true;
 			return;
 		}
-		const maximized = conf.get<boolean>('maximizeNewWindow', true);
-		const w = await openWindow(maximized);
-		const panel = new EditorPanel(wb, doc, target, { viewColumn: w?.viewColumn ?? vscode.ViewColumn.Active, preserveFocus: false });
+		const panel = new EditorPanel(wb, doc, target, { viewColumn: vscode.ViewColumn.Active, preserveFocus: false }, false);
 		panel.inWindow = true;
-		await panel.shown();
-		if (w) await w.close();
-		else await vscode.commands.executeCommand('workbench.action.moveEditorToNewWindow');
-		if (maximized) maximize(wb.ctx.extensionPath, panel.panel.title);
+		try {
+			// Moving a webview reloads it, so it is only filled afterwards. The command moves the active editor.
+			const maximize = conf.get<boolean>('maximizeNewWindow', true) ? EditorPanel.maximizer?.arm() : undefined;
+			if (!(await panel.shown())) return;
+			await maximize;
+			await vscode.commands.executeCommand('workbench.action.moveEditorToNewWindow');
+		} finally {
+			panel.load();
+		}
 	}
 	private inWindow = false;
-	private async shown() {
-		for (let i = 0; i < 80 && !this.panel.active; i++) await new Promise((r) => setTimeout(r, 25));
+	private async shown(): Promise<boolean> {
+		for (let i = 0; i < 200 && !this.panel.active; i++) await new Promise((r) => setTimeout(r, 10));
+		return this.panel.active;
 	}
 
-	private constructor(readonly wb: Workbench, private doc?: vscode.TextDocument, target?: Target, show: Show = { viewColumn: doc ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active, preserveFocus: !!doc }) {
-		const media = vscode.Uri.joinPath(wb.ctx.extensionUri, 'dist');
-		this.panel = vscode.window.createWebviewPanel('itemComponenter', '아이템 컴포넌트', show, {
+	private constructor(readonly wb: Workbench, private doc?: vscode.TextDocument, target?: Target, show: Show = { viewColumn: doc ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active, preserveFocus: !!doc }, load = true) {
+		const media = this.media = vscode.Uri.joinPath(wb.ctx.extensionUri, 'dist');
+		this.panel = vscode.window.createWebviewPanel('itemComponenter', tr('Item Components'), show, {
 			enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [media],
 		});
 		EditorPanel.panels.add(this);
@@ -77,9 +83,15 @@ export class EditorPanel {
 		vscode.workspace.onDidChangeTextDocument((e) => this.documentChanged(e), undefined, this.subs);
 		vscode.workspace.onDidCloseTextDocument((d) => { if (d === this.doc) void this.reopen(); }, undefined, this.subs);
 		wb.onDidChange(() => { this.post({ type: 'ids', workspace: wb.workspaceIds }); this.refresh(); }, undefined, this.subs);
+		if (load) this.load();
+	}
+	private readonly media: vscode.Uri;
 
+	private load() {
+		const { media } = this;
+		const w = this.panel.webview;
 		const nonce = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-		w.html = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+		w.html = `<!DOCTYPE html><html lang="${language()}"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${w.cspSource}; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="${w.asWebviewUri(vscode.Uri.joinPath(media, 'webview.css'))}"></head>
@@ -101,23 +113,23 @@ export class EditorPanel {
 	}
 
 	private versionInfo() {
-		const v = this.wb.version(this.doc?.uri);
-		return this.versionOverride ? { version: this.versionOverride, source: '편집기에서 선택' } : v;
+		const v = { ...this.wb.version(this.doc?.uri), lang: language() };
+		return this.versionOverride ? { ...v, version: this.versionOverride, source: tr('selected in the editor') } : v;
 	}
 	private read(t?: Target): ItemState {
 		const v = this.versionInfo();
 		if (!this.doc) return { ...(this.state ?? { components: {}, itemId: 'minecraft:stick', count: 1 }), ...v, bound: false, predicate: false, format: 'command' };
 		const name = vscode.workspace.asRelativePath(this.doc.uri);
-		if (!t) return { ...this.state, ...v, broken: '아이템을 찾을 수 없습니다. 문서에서 아이템이 삭제되었거나 문법 오류가 있습니다.' };
+		if (!t) return { ...this.state, ...v, broken: tr('The item was not found. It was deleted from the document or contains a syntax error.') };
 		this.anchor = t.anchor;
-		const err = t.errors[0] ?? (t.closed ? undefined : { message: '괄호가 닫히지 않았습니다' });
+		const err = t.errors[0] ?? (t.closed ? undefined : { message: tr('A bracket is not closed') });
 		this.panelTitle(t);
 		return {
 			...v, bound: true, components: t.components, itemId: t.itemId, count: t.count ?? 1, predicate: t.predicate, format: t.kind, label: t.itemId ? undefined : t.label,
-			file: `${name}:${this.doc.positionAt(t.start).line + 1}`, canChangeItem: !!t.itemRange, broken: err && `문서에 문법 오류가 있습니다: ${err.message}`,
+			file: `${name}:${this.doc.positionAt(t.start).line + 1}`, canChangeItem: !!t.itemRange, broken: err && tr('The document contains a syntax error: {0}', err.message),
 		};
 	}
-	private panelTitle(t: Target) { if (this.panel) this.panel.title = `컴포넌트: ${(t.itemId ?? t.label).replace(/^minecraft:/, '')}`; }
+	private panelTitle(t: Target) { if (this.panel) this.panel.title = tr('Components: {0}', (t.itemId ?? t.label).replace(/^minecraft:/, '')); }
 	private anchor = 0;
 	private target(): Target | undefined {
 		if (!this.doc) return undefined;
@@ -167,14 +179,14 @@ export class EditorPanel {
 				break;
 			case 'copy':
 				await vscode.env.clipboard.writeText(m.text);
-				void vscode.window.setStatusBarMessage('$(check) 복사했습니다', 2000);
+				void vscode.window.setStatusBarMessage(tr('$(check) Copied'), 2000);
 				break;
 			case 'newFile':
 				await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ content: m.text, language: m.lang }), vscode.ViewColumn.Beside);
 				break;
 			case 'insert': {
 				const ed = vscode.window.visibleTextEditors.find((x) => this.wb.supports(x.document)) ?? vscode.window.activeTextEditor;
-				if (!ed) { void vscode.window.showWarningMessage('삽입할 편집기를 먼저 열어 주세요.'); return; }
+				if (!ed) { void vscode.window.showWarningMessage(tr('Open an editor to insert into first.')); return; }
 				await ed.edit((b) => ed.selections.forEach((s) => b.replace(s, m.text)));
 				break;
 			}
@@ -214,7 +226,7 @@ export class EditorPanel {
 				if (!edits.length) continue;
 				const we = new vscode.WorkspaceEdit();
 				for (const e of edits) we.replace(this.doc.uri, new vscode.Range(this.doc.positionAt(e.start), this.doc.positionAt(e.end)), e.text);
-				if (!(await vscode.workspace.applyEdit(we))) { void vscode.window.showErrorMessage('문서를 수정하지 못했습니다.'); break; }
+				if (!(await vscode.workspace.applyEdit(we))) { void vscode.window.showErrorMessage(tr('The document could not be changed.')); break; }
 			}
 		} finally {
 			this.applying = false;

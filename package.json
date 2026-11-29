@@ -1,8 +1,8 @@
 {
   "name": "item-componenter",
   "displayName": "Item ComponentER",
-  "description": "Minecraft 데이터 팩의 아이템 컴포넌트를 폼으로 편집하고, 필수 값·의존 관계·버전을 자동으로 검사합니다.",
-  "version": "0.0.1",
+  "description": "Edit the item components of Minecraft data packs with forms that know required values, dependencies and versions.",
+  "version": "0.0.2",
   "icon": "media/icon.png",
   "publisher": "ddavid050a",
   "private": true,
@@ -49,24 +49,24 @@
     "commands": [
       {
         "command": "itemComponenter.edit",
-        "title": "커서 위치의 아이템 컴포넌트 편집",
+        "title": "Edit Item Components at Cursor",
         "category": "Item ComponentER",
         "icon": "$(symbol-property)"
       },
       {
         "command": "itemComponenter.new",
-        "title": "새 아이템 만들기",
+        "title": "Create New Item",
         "category": "Item ComponentER",
         "icon": "$(add)"
       },
       {
         "command": "itemComponenter.addComponent",
-        "title": "컴포넌트 빠르게 추가",
+        "title": "Quickly Add Component",
         "category": "Item ComponentER"
       },
       {
         "command": "itemComponenter.selectVersion",
-        "title": "Minecraft 버전 선택",
+        "title": "Select Minecraft Version",
         "category": "Item ComponentER"
       }
     ],
@@ -102,6 +102,19 @@
     "configuration": {
       "title": "Item ComponentER",
       "properties": {
+        "itemComponenter.language": {
+          "type": "string",
+          "default": "en",
+          "enum": [
+            "en",
+            "ko"
+          ],
+          "enumDescriptions": [
+            "English",
+            "Korean"
+          ],
+          "description": "Language of the editor, messages and descriptions of components."
+        },
         "itemComponenter.version": {
           "type": "string",
           "default": "auto",
@@ -121,7 +134,7 @@
             "26.3",
             "26.4"
           ],
-          "markdownDescription": "Minecraft 버전. `auto`는 가장 가까운 `pack.mcmeta`의 팩 포맷을 사용합니다 (없으면 최신 정식 버전)."
+          "markdownDescription": "Minecraft version. `auto` uses the pack format of the closest `pack.mcmeta`, or the latest release if there is none."
         },
         "itemComponenter.openLocation": {
           "type": "string",
@@ -131,40 +144,40 @@
             "beside"
           ],
           "enumDescriptions": [
-            "별도의 새 창에서 엽니다. 이미 열린 편집기 창이 있으면 그 창의 탭으로 엽니다.",
-            "문서 옆에 나란히 엽니다."
+            "In a separate window. If an editor window is already open, as a tab of it.",
+            "Beside the document."
           ],
-          "description": "컴포넌트 편집기를 여는 위치"
+          "description": "Where the component editor opens."
         },
         "itemComponenter.maximizeNewWindow": {
           "type": "boolean",
           "default": true,
-          "description": "새 창으로 열 때 창을 자동으로 최대화합니다."
+          "description": "Maximize the window when the editor opens in a new one (Windows only)."
         },
         "itemComponenter.codeLens.enable": {
           "type": "boolean",
           "default": true,
-          "description": "아이템 위에 '컴포넌트 편집' 링크를 표시합니다."
+          "description": "Show links to edit components above items."
         },
         "itemComponenter.completion.enable": {
           "type": "boolean",
           "default": true,
-          "description": "컴포넌트 자동 완성을 사용합니다."
+          "description": "Enable completion of components."
         },
         "itemComponenter.hover.enable": {
           "type": "boolean",
           "default": true,
-          "description": "컴포넌트 설명 호버를 표시합니다."
+          "description": "Show documentation of components on hover."
         },
         "itemComponenter.diagnostics.enable": {
           "type": "boolean",
           "default": true,
-          "description": "컴포넌트 문제를 표시합니다."
+          "description": "Report problems of components."
         },
         "itemComponenter.diagnostics.hints": {
           "type": "boolean",
           "default": true,
-          "description": "효과가 없을 수 있는 컴포넌트 등 정보 수준의 안내도 표시합니다."
+          "description": "Also report hints, such as components that may have no effect."
         }
       }
     }

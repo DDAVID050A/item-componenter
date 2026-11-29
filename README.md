@@ -7,15 +7,15 @@
 A VS Code extension for editing **item components** in Minecraft data packs.
 Components and their types are generated from [SpyglassMC/vanilla-mcdoc](https://github.com/SpyglassMC/vanilla-mcdoc/tree/main/java); ids per version and default item components come from [misode/mcmeta](https://github.com/misode/mcmeta).
 
-Supported versions: 1.20.5 – 26.4 (26.4 uses pre-2 data). The interface is in Korean; its labels are quoted below.
+Supported versions: 1.20.5 – 26.4 (26.4 uses pre-2 data). The interface is in English by default; set `itemComponenter.language` to `ko` for Korean.
 
 ### Usage
 
 | Goal | How |
 | --- | --- |
-| Edit an item in a document | The `컴포넌트 편집` (edit components) link above the item, the context menu, or `Ctrl+Alt+C` |
-| Create a new item | Command palette → `Item ComponentER: 새 아이템 만들기` (export as `/give`, recipe, loot table and more) |
-| Add a single component | Command palette → `Item ComponentER: 컴포넌트 빠르게 추가` |
+| Edit an item in a document | The `Edit components` link above the item, the context menu, or `Ctrl+Alt+C` |
+| Create a new item | Command palette → `Item ComponentER: Create New Item` (export as `/give`, recipe, loot table and more) |
+| Add a single component | Command palette → `Item ComponentER: Quickly Add Component` |
 | Change the version | `MC x.y.z` in the status bar |
 
 Changes in the editor are written to the document immediately, and the editor follows changes in the document. To undo, click into the document and press `Ctrl+Z`.
@@ -42,9 +42,10 @@ Problems are shown in the editor and in the document, and can be fixed with quic
 
 | Setting | Default | Description |
 | --- | --- | --- |
+| `itemComponenter.language` | `en` | Language of the editor and messages: `en` or `ko` |
 | `itemComponenter.version` | `auto` | Minecraft version; `auto` reads `pack.mcmeta` |
 | `itemComponenter.openLocation` | `newWindow` | Where the editor opens: `newWindow` or `beside` |
-| `itemComponenter.maximizeNewWindow` | `true` | Maximize the new window |
+| `itemComponenter.maximizeNewWindow` | `true` | Maximize the new window (Windows only) |
 | `itemComponenter.codeLens.enable` | `true` | Links above items |
 | `itemComponenter.completion.enable` | `true` | Completion; turn it off if it overlaps with Spyglass |
 | `itemComponenter.hover.enable` | `true` | Documentation on hover |
@@ -64,7 +65,7 @@ npm run package      # creates the VSIX
 
 - `scripts/mcdoc.mjs` – mcdoc parser; `scripts/build-data.mjs` – data generator (add new versions to `VERSIONS` and to the setting in `package.json`)
 - `src/core/engine.ts` – resolves types per version, validates and generates values
-- `src/core/rules.ts` – rules between components; `presets.ts` – initial values; `ko.ts` – Korean descriptions
+- `src/core/rules.ts` – rules between components; `presets.ts` – initial values; `info.ts`, `ko.ts`, `ko.json` – descriptions and Korean translations
 - `src/ext`, `src/webview` – VS Code integration and the editor
 
 ### Limitations
@@ -72,7 +73,13 @@ npm run package      # creates the VSIX
 - Rules between components (`rules.ts`) are not part of mcdoc and are written by hand. They do not cover all hard-coded behaviour.
 - Item predicates of commands such as `clear` and `execute if items` (`stick[damage~{…}]`) cannot be edited.
 - Editing `components` in JSON reformats that object.
-- VS Code has no API to maximize a window. On Windows a small PowerShell script (`media/maximize.ps1`) maximizes the editor window; on other systems the window is opened at screen size instead, which has not been tested.
+- VS Code has no API to maximize a window. On Windows a small PowerShell script (`media/maximize.ps1`) waits in the background and maximizes the editor window as soon as it appears; on other systems it opens at its normal size. The script does not run if `openLocation` is `beside` or `maximizeNewWindow` is off.
+
+### Acknowledgements
+
+Special thanks to [Spyglass](https://github.com/SpyglassMC/Spyglass) and its documentation for providing essential resources and references that made the development of this extension possible.
+
+The Spyglass project has been an invaluable resource for Minecraft datapack development.
 
 ### License
 
@@ -85,15 +92,15 @@ MIT. `data/` contains content generated from vanilla-mcdoc (MIT, © 2022 Spyglas
 Minecraft 데이터 팩의 **아이템 컴포넌트**를 쉽게 편집하는 VS Code 확장입니다.
 컴포넌트 목록과 형식은 [SpyglassMC/vanilla-mcdoc](https://github.com/SpyglassMC/vanilla-mcdoc/tree/main/java)에서, 버전별 ID와 아이템 기본값은 [misode/mcmeta](https://github.com/misode/mcmeta)에서 생성합니다.
 
-지원 버전: 1.20.5 ~ 26.4 (26.4는 pre-2 데이터 기준)
+지원 버전: 1.20.5 ~ 26.4 (26.4는 pre-2 데이터 기준). 화면의 기본 언어는 영어이며, `itemComponenter.language`를 `ko`로 바꾸면 한국어로 표시됩니다.
 
 ### 사용법
 
 | 하고 싶은 것 | 방법 |
 | --- | --- |
-| 문서의 아이템 편집 | 아이템 위의 `컴포넌트 편집` 링크, 우클릭 메뉴, 또는 `Ctrl+Alt+C` |
-| 새 아이템 만들기 | 명령 팔레트 → `Item ComponentER: 새 아이템 만들기` (`/give`, 조합법, 루트 테이블 등으로 내보내기) |
-| 컴포넌트 하나만 추가 | 명령 팔레트 → `Item ComponentER: 컴포넌트 빠르게 추가` |
+| 문서의 아이템 편집 | 아이템 위의 `Edit components`(컴포넌트 편집) 링크, 우클릭 메뉴, 또는 `Ctrl+Alt+C` |
+| 새 아이템 만들기 | 명령 팔레트 → `Item ComponentER: Create New Item` (`/give`, 조합법, 루트 테이블 등으로 내보내기) |
+| 컴포넌트 하나만 추가 | 명령 팔레트 → `Item ComponentER: Quickly Add Component` |
 | 버전 바꾸기 | 오른쪽 아래 상태 표시줄의 `MC x.y.z` |
 
 편집기에서 바꾼 내용은 문서에 바로 반영되고, 문서를 고치면 편집기도 갱신됩니다. 실행 취소는 문서 쪽을 클릭한 뒤 `Ctrl+Z`를 누르세요.
@@ -120,9 +127,10 @@ Minecraft 데이터 팩의 **아이템 컴포넌트**를 쉽게 편집하는 VS 
 
 | 설정 | 기본값 | 설명 |
 | --- | --- | --- |
+| `itemComponenter.language` | `en` | 편집기와 메시지의 언어: `en` 또는 `ko` |
 | `itemComponenter.version` | `auto` | Minecraft 버전. `auto`는 `pack.mcmeta`를 읽습니다 |
 | `itemComponenter.openLocation` | `newWindow` | 편집기를 여는 위치: `newWindow`(새 창) 또는 `beside`(문서 옆) |
-| `itemComponenter.maximizeNewWindow` | `true` | 새 창을 자동으로 최대화 |
+| `itemComponenter.maximizeNewWindow` | `true` | 새 창을 자동으로 최대화 (Windows 전용) |
 | `itemComponenter.codeLens.enable` | `true` | 아이템 위의 링크 |
 | `itemComponenter.completion.enable` | `true` | 자동 완성. Spyglass와 겹치면 끄세요 |
 | `itemComponenter.hover.enable` | `true` | 설명 호버 |
@@ -142,7 +150,7 @@ npm run package      # VSIX 생성
 
 - `scripts/mcdoc.mjs` – mcdoc 파서, `scripts/build-data.mjs` – 데이터 생성 (새 버전은 `VERSIONS`와 `package.json`의 설정 목록에 추가)
 - `src/core/engine.ts` – 버전별 형식 해석·검증·기본값 생성
-- `src/core/rules.ts` – 컴포넌트 사이의 규칙, `presets.ts` – 추천 초기값, `ko.ts` – 한국어 설명
+- `src/core/rules.ts` – 컴포넌트 사이의 규칙, `presets.ts` – 추천 초기값, `info.ts`, `ko.ts`, `ko.json` – 설명과 한국어 번역
 - `src/ext`, `src/webview` – VS Code 연동과 편집기 화면
 
 ### 한계
@@ -150,7 +158,13 @@ npm run package      # VSIX 생성
 - 컴포넌트 사이의 규칙(`rules.ts`)은 mcdoc에 없는 정보라 직접 작성한 것입니다. 하드코딩된 동작을 모두 다루지는 않습니다.
 - `clear`, `execute if items` 같은 명령어 아이템 조건(`stick[damage~{…}]`)은 편집하지 않습니다.
 - JSON의 `components`를 편집하면 그 객체의 줄바꿈 형식은 다시 정리됩니다.
-- VS Code에는 창을 최대화하는 API가 없습니다. Windows에서는 작은 PowerShell 스크립트(`media/maximize.ps1`)로 편집기 창을 최대화하고, 다른 운영체제에서는 화면 크기로 엽니다(테스트하지 않음).
+- VS Code에는 창을 최대화하는 API가 없습니다. Windows에서는 작은 PowerShell 스크립트(`media/maximize.ps1`)로 백그라운드에서 기다리다가 편집기 창이 나타나는 즉시 최대화하고, 다른 운영체제에서는 보통 크기로 엽니다. `openLocation`이 `beside`이거나 `maximizeNewWindow`가 꺼져 있으면 실행되지 않습니다.
+
+### 감사의 말
+
+이 확장 프로그램을 개발하는 데 꼭 필요한 자료와 참고 문헌을 제공해 준 [Spyglass](https://github.com/SpyglassMC/Spyglass)와 그 문서에 깊이 감사드립니다.
+
+Spyglass 프로젝트는 마인크래프트 데이터팩 개발에 더없이 소중한 자료입니다.
 
 ### 라이선스
 

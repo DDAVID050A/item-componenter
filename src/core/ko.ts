@@ -1,10 +1,10 @@
-// Korean names, descriptions and categories.
+// Korean names and descriptions, and the categories of components.
 
-export const CATEGORIES = {
+export const CATEGORIES_KO = {
 	display: '이름·표시', durability: '내구도·개수', combat: '전투', equip: '장비', use: '음식·사용', enchant: '마법·제작', contents: '내용물', block: '블록', entity: '엔티티', misc: '기타',
 } as const;
-export type Category = keyof typeof CATEGORIES;
-export interface Info { name: string; desc: string; cat: Category }
+export type Category = keyof typeof CATEGORIES_KO;
+interface Info { name: string; desc: string; cat: Category }
 
 const T: Record<string, [Category, string, string]> = {
 	custom_name: ['display', '사용자 지정 이름', '모루로 지은 것과 같은 이름입니다. 기울임체로 표시되고 모루에서 바꿀 수 있습니다.'],
@@ -118,7 +118,7 @@ const MOBS: Record<string, string> = {
 };
 const PARTS: Record<string, string> = { variant: '변종', sound_variant: '소리 변종', collar: '목줄 색', color: '색', size: '크기', base_color: '바탕색', pattern: '무늬', pattern_color: '무늬 색' };
 
-export function info(id: string): Info | undefined {
+export function infoKo(id: string): Info | undefined {
 	const t = T[id];
 	if (t) return { cat: t[0], name: t[1], desc: t[2] };
 	const [mob, part] = id.split('/');

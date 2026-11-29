@@ -15,12 +15,13 @@ async function until<T>(f: () => T | undefined | false | Promise<T | undefined |
 	throw new Error(`timeout: ${what}`);
 }
 
-/** "title|bounds|maximized" of the windows of this VS Code instance (Windows only). */
+/** "title|bounds|colors|maximized" of the windows of this VS Code instance (Windows only). */
 function windows(): string[] {
 	const script = `
 [Console]::OutputEncoding=[Text.Encoding]::UTF8
-Add-Type @"
-using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+Add-Type -AssemblyName System.Drawing
+Add-Type -ReferencedAssemblies System.Drawing @"
+using System; using System.Drawing; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
 public static class W { delegate bool P(IntPtr h, IntPtr l);
 [DllImport("user32.dll")] static extern bool EnumWindows(P p, IntPtr l);
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
@@ -29,13 +30,15 @@ public static class W { delegate bool P(IntPtr h, IntPtr l);
 [StructLayout(LayoutKind.Sequential)] public struct R { public int l,t,r,b; }
 [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
 [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
-public static List<string> All(uint want) { var r = new List<string>(); EnumWindows((h,l)=>{ uint p; GetWindowThreadProcessId(h, out p); if (p==want && IsWindowVisible(h)) { var s=new StringBuilder(500); GetWindowText(h,s,500); if (s.Length>0) { R w; GetWindowRect(h, out w); r.Add(s+"|"+w.l+","+w.t+","+w.r+","+w.b+"|"+IsZoomed(h)); }; } return true; }, IntPtr.Zero); return r; } }
+[DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
+static int Colors(IntPtr h, R w) { using (var b = new Bitmap(w.r-w.l, w.b-w.t)) using (var g = Graphics.FromImage(b)) { var dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc); var c = new HashSet<int>(); for (int y = 0; y < b.Height; y += 2) for (int x = 0; x < b.Width; x += 3) c.Add(b.GetPixel(x, y).ToArgb()); return c.Count; } }
+public static List<string> All(uint want) { var r = new List<string>(); EnumWindows((h,l)=>{ uint p; GetWindowThreadProcessId(h, out p); if (p==want && IsWindowVisible(h)) { var s=new StringBuilder(500); GetWindowText(h,s,500); if (s.Length>0) { R w; GetWindowRect(h, out w); r.Add(s+"|"+w.l+","+w.t+","+w.r+","+w.b+"|"+Colors(h, w)+"|"+IsZoomed(h)); }; } return true; }, IntPtr.Zero); return r; } }
 "@
 [W]::All(${process.env.VSCODE_PID})`;
 	const enc = Buffer.from(script, 'utf16le').toString('base64');
 	return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', enc], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').map((l) => l.trim()).filter(Boolean);
 }
-const uiWindows = () => windows().filter((l) => l.includes('컴포넌트: apple')).map((l) => l.split('|').pop());
+const uiWindows = () => windows().filter((l) => l.includes('Components: apple')).map((l) => l.split('|').pop());
 
 export async function run(): Promise<void> {
 	const log: string[] = [];
@@ -44,7 +47,7 @@ export async function run(): Promise<void> {
 		const api = await ext.activate();
 		const root = vscode.workspace.workspaceFolders![0].uri;
 		const fn = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, 'data/test/function/a.mcfunction'));
-		const ed = await vscode.window.showTextDocument(fn);
+		let ed = await vscode.window.showTextDocument(fn);
 		assert.strictEqual(fn.languageId, 'mcfunction');
 
 		// version from pack.mcmeta
@@ -65,7 +68,7 @@ export async function run(): Promise<void> {
 
 		// hover
 		const hovers = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', fn.uri, pos);
-		assert.ok(hovers.some((h) => h.contents.some((c) => (c as vscode.MarkdownString).value.includes('필수'))));
+		assert.ok(hovers.some((h) => h.contents.some((c) => (c as vscode.MarkdownString).value.includes('required'))));
 		log.push('hover');
 
 		// code lens
@@ -75,7 +78,7 @@ export async function run(): Promise<void> {
 
 		// quick fix
 		const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>('vscode.executeCodeActionProvider', fn.uri, diags[0].range);
-		const all = actions.find((a) => a.title.includes('모두 자동 수정'))!;
+		const all = actions.find((a) => a.title.includes('Fix all problems'))!;
 		assert.ok(all, actions.map((a) => a.title).join());
 		await vscode.workspace.applyEdit(all.edit!);
 		assert.strictEqual(fn.lineAt(0).text, 'give @s minecraft:stick[food={nutrition:1,saturation:0},minecraft:consumable={consume_seconds:1.6,animation:"eat"}] 3');
@@ -85,18 +88,26 @@ export async function run(): Promise<void> {
 		const line2 = fn.offsetAt(new vscode.Position(1, 0));
 		const anchor = line2 + fn.lineAt(1).text.indexOf('apple');
 		await vscode.commands.executeCommand('itemComponenter.edit', fn.uri, anchor);
-		await until(() => vscode.window.tabGroups.all.some((g) => g.tabs.some((t) => t.label === '컴포넌트: apple')), 'panel');
+		await until(() => vscode.window.tabGroups.all.some((g) => g.tabs.some((t) => t.label === 'Components: apple')), 'panel');
 		log.push('panel opens');
 
 		// default: a new, maximized window; the placeholder is gone and the main window keeps its editors
-		const uiGroup = () => vscode.window.tabGroups.all.find((g) => g.tabs.some((t) => t.label === '컴포넌트: apple'))!;
+		const uiGroup = () => vscode.window.tabGroups.all.find((g) => g.tabs.some((t) => t.label === 'Components: apple'))!;
 		await until(() => uiGroup().tabs.length === 1, 'placeholder closed');
 		assert.strictEqual(vscode.window.tabGroups.all.length, 2);
 		const layout = () => JSON.stringify([vscode.window.visibleTextEditors.map((e) => [e.document.uri.path, e.viewColumn]), vscode.window.tabGroups.all.map((g) => [g.viewColumn, g.isActive, g.tabs.map((t) => [t.label, t.isActive])])]);
 		await until(() => vscode.window.visibleTextEditors.some((e) => e.document === fn), 'document stays visible').catch((e) => { throw new Error(`${e.message} ${layout()}`); });
 		const win = process.platform === 'win32';
 		if (win) await until(() => uiWindows().join() === 'True', 'maximized').catch((e) => { throw new Error(`${e.message} ${JSON.stringify(windows())} pid ${process.env.VSCODE_PID} ${layout()}`); });
+		if (win) {
+			await until(() => api.maximizer.lastDelay !== undefined, 'helper');
+			log.push(`maximized ${api.maximizer.lastDelay} ms after arming`);
+		}
 		log.push('maximized new window');
+		// an unpainted window only has a handful of colors
+		const colors = () => Number(windows().find((l) => l.includes('Components: apple'))?.split('|')[2] ?? 0);
+		if (win) await until(() => colors() > 100, 'window is painted').catch((e) => { throw new Error(`${e.message} ${windows()}`); });
+		log.push('window is painted');
 
 		// a second command reuses the panel, a new item becomes a tab of the same window
 		await vscode.commands.executeCommand('itemComponenter.edit', fn.uri, anchor);
@@ -115,6 +126,31 @@ export async function run(): Promise<void> {
 		await until(() => vscode.window.tabGroups.all.length === 1, 'closed');
 		log.push('not maximized');
 
+		await cfg.update('language', 'ko', vscode.ConfigurationTarget.Global);
+		await until(async () => (await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', fn.uri)).some((l) => /컴포넌트/.test(l.command?.title ?? '')), 'Korean');
+		await cfg.update('language', undefined, vscode.ConfigurationTarget.Global);
+		await until(async () => (await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', fn.uri)).every((l) => !/컴포넌트/.test(l.command?.title ?? '')), 'English');
+		log.push('language');
+
+		await cfg.update('maximizeNewWindow', true, vscode.ConfigurationTarget.Global);
+		if (win) {
+			await api.maximizer.start();
+			for (let i = 0; i < 4; i++) {
+				api.maximizer.lastDelay = undefined;
+				const t0 = Date.now();
+				await vscode.commands.executeCommand('itemComponenter.edit', fn.uri, anchor);
+				const opened = Date.now() - t0;
+				await until(() => api.maximizer.lastDelay !== undefined, 'helper again');
+				await wait(1500);
+				log.push(`round ${i}: command ${opened} ms, maximized after ${api.maximizer.lastDelay} ms, ${windows().filter((l) => l.includes('Components: apple'))}`);
+				assert.deepStrictEqual(uiWindows(), ['True']);
+				assert.ok(colors() > 100, 'painted');
+				await vscode.window.tabGroups.close([...uiGroup().tabs]);
+				await until(() => vscode.window.tabGroups.all.length === 1, 'closed again');
+				await wait(500);
+			}
+		}
+
 		await cfg.update('openLocation', 'beside', vscode.ConfigurationTarget.Global);
 		await vscode.window.showTextDocument(fn);
 		await vscode.commands.executeCommand('itemComponenter.edit', fn.uri, anchor);
@@ -122,6 +158,7 @@ export async function run(): Promise<void> {
 		assert.strictEqual(uiGroup().viewColumn, vscode.ViewColumn.Two);
 		if (win) assert.strictEqual(windows().length, 1, JSON.stringify(windows()));
 		log.push('beside');
+		ed = await vscode.window.showTextDocument(fn, vscode.ViewColumn.One);
 
 		const target = api.workbench.locate(fn).targets.find((t: any) => t.anchor === anchor);
 		const panel = new (EditorPanel as any)(api.workbench, fn, target);
@@ -159,9 +196,7 @@ export async function run(): Promise<void> {
 		const before = fn.getText();
 		await change({ 'minecraft:rarity': 'common' }, 'minecraft:bread');
 		assert.strictEqual(fn.getText(), before, 'a broken item is never rewritten');
-		await vscode.window.showTextDocument(fn, { viewColumn: ed.viewColumn }); // undo acts on the focused editor
-		await wait(300);
-		await vscode.commands.executeCommand('undo');
+		await ed.edit((b) => b.insert(fn.lineAt(2).range.end, ']'));
 		await until(() => posted.find((p) => p.state && !p.state.broken), 'recovers');
 		log.push('document -> panel');
 
@@ -185,7 +220,7 @@ export async function run(): Promise<void> {
 		log.push('workspace ids');
 
 		await vscode.commands.executeCommand('itemComponenter.new');
-		await until(() => vscode.window.tabGroups.all.some((g) => g.tabs.some((t) => t.label === '아이템 컴포넌트')), 'new item');
+		await until(() => vscode.window.tabGroups.all.some((g) => g.tabs.some((t) => t.label === 'Item Components')), 'new item');
 		log.push('new item');
 		log.push('OK');
 	} catch (e: any) {

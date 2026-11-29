@@ -1,4 +1,5 @@
 // Resolves mcdoc types for a game version and validates / generates values.
+import { tr } from './i18n.ts';
 import { full, GameData, short, type Dispatch, type MNode, type Range } from './data.ts';
 import { ARR, get, isObj, isOpaque, isRaw, isTyped, items, num, parse, RAW, suffix, type Obj, type Path, type Val } from './value.ts';
 
@@ -36,12 +37,13 @@ export const TRANSIENT = new Set(['creative_slot_lock', 'map_post_processing', '
 const INT_LIMITS: Record<string, [number, number]> = { byte: [-128, 127], short: [-32768, 32767], int: [-2147483648, 2147483647] };
 const isIntType = (t: string) => t !== 'float' && t !== 'double';
 
+/** Language neutral: `1 ~ 99`, `≥ 0`, `> 0, < 1` */
 export function rangeText(r: Range): string {
 	const [a, b, f] = r;
 	if (a !== null && a === b) return `${a}`;
-	if (a === null) return `${b} ${f & 2 ? '미만' : '이하'}`;
-	if (b === null) return `${a} ${f & 1 ? '초과' : '이상'}`;
-	return `${a}${f & 1 ? ' 초과' : ''} ~ ${b}${f & 2 ? ' 미만' : ''}`;
+	if (a !== null && b !== null && !f) return `${a} ~ ${b}`;
+	const min = a === null ? '' : `${f & 1 ? '>' : '≥'} ${a}`, max = b === null ? '' : `${f & 2 ? '<' : '≤'} ${b}`;
+	return [min, max].filter(Boolean).join(', ');
 }
 export function inRange(n: number, r?: Range): boolean {
 	if (!r) return true;
@@ -295,7 +297,7 @@ export class Engine {
 		const out: Issue[] = [];
 		const bad = (code: string, message: string, fixes?: Fix[], severity: Severity = 'error') => out.push({ path, severity, code, message, fixes });
 		const wrong = () => {
-			bad('type', `${this.typeName(r)} 값이 필요하지만 ${valueName(v)}이(가) 있습니다`, [{ title: '기본값으로 교체', ops: [{ path, value: this.generate(ref) }] }]);
+			bad('type', tr('Expected {0}, found {1}', this.typeName(r), valueName(v)), [{ title: tr('Replace with a default value'), ops: [{ path, value: this.generate(ref) }] }]);
 			return out;
 		};
 		switch (r.kind) {
@@ -305,14 +307,14 @@ export class Engine {
 				if (suffix(v) === 'b' && [0, 1].includes(num(v)!)) return out;
 				return wrong();
 			case 'literal':
-				if (v !== r.value && num(v) !== r.value) bad('literal', `${JSON.stringify(r.value)} 값이어야 합니다`, [{ title: `${JSON.stringify(r.value)}(으)로 변경`, ops: [{ path, value: r.value }] }]);
+				if (v !== r.value && num(v) !== r.value) bad('literal', tr('Must be {0}', JSON.stringify(r.value)), [{ title: tr('Change to {0}', JSON.stringify(r.value)), ops: [{ path, value: r.value }] }]);
 				return out;
 			case 'number': {
 				const n = num(v);
 				if (n === undefined) return wrong();
 				this.checkNumber(r.num, r.range, n, bad, path);
 				const div = r.attrs.divisible_by;
-				if (typeof div === 'number' && n % div) bad('divisible', `${div}의 배수여야 합니다`);
+				if (typeof div === 'number' && n % div) bad('divisible', tr('Must be a multiple of {0}', div));
 				return out;
 			}
 			case 'enum': {
@@ -320,22 +322,22 @@ export class Engine {
 				if (r.base === 'string' ? typeof v !== 'string' : x === undefined) return wrong();
 				const norm = (s: any) => (typeof s === 'string' && r.attrs.id ? short(s) : s);
 				if (!r.values.some((e) => norm(e.value) === norm(x)))
-					bad('enum', `허용되지 않는 값 ${JSON.stringify(x)}. 가능한 값: ${r.values.slice(0, 12).map((e) => e.value).join(', ')}${r.values.length > 12 ? ' …' : ''}`,
-						closest(String(x), r.values.map((e) => String(e.value))).map((c) => ({ title: `"${c}"(으)로 변경`, ops: [{ path, value: r.base === 'string' ? c : Number(c) }] })));
+					bad('enum', tr('{0} is not allowed. Possible values: {1}{2}', JSON.stringify(x), r.values.slice(0, 12).map((e) => e.value).join(', '), r.values.length > 12 ? ' …' : ''),
+						closest(String(x), r.values.map((e) => String(e.value))).map((c) => ({ title: tr('Change to "{0}"', c), ops: [{ path, value: r.base === 'string' ? c : Number(c) }] })));
 				return out;
 			}
 			case 'string':
 				if (typeof v !== 'string') return wrong();
-				if (r.len && !inRange([...v].length, r.len)) bad('length', `문자열 길이는 ${rangeText(r.len)}여야 합니다 (현재 ${[...v].length})`);
+				if (r.len && !inRange([...v].length, r.len)) bad('length', tr('The length of the string must be {0} (currently {1})', rangeText(r.len), [...v].length));
 				this.checkString(r.attrs, v, path, bad);
 				return out;
 			case 'array': {
 				const l = items(v);
 				if (!l) return wrong();
-				if (r.len && !inRange(l.length, r.len)) bad('length', `항목 개수는 ${rangeText(r.len)}여야 합니다 (현재 ${l.length})`);
+				if (r.len && !inRange(l.length, r.len)) bad('length', tr('The number of items must be {0} (currently {1})', rangeText(r.len), l.length));
 				l.forEach((x, i) => {
 					const n = num(x);
-					if (n === undefined) { if (!isOpaque(x)) out.push({ path: [...path, i], severity: 'error', code: 'type', message: '숫자여야 합니다' }); }
+					if (n === undefined) { if (!isOpaque(x)) out.push({ path: [...path, i], severity: 'error', code: 'type', message: tr('Must be a number') }); }
 					else this.checkNumber(r.num, r.range, n, (code, message) => out.push({ path: [...path, i], severity: 'error', code, message }), [...path, i]);
 				});
 				return out;
@@ -345,8 +347,8 @@ export class Engine {
 				if (!l) return wrong();
 				if (r.len && !inRange(l.length, r.len)) {
 					const need = (r.len[0] ?? 0) - l.length;
-					bad('length', `항목 개수는 ${rangeText(r.len)}여야 합니다 (현재 ${l.length})`,
-						need > 0 ? [{ title: `항목 ${need}개 추가`, ops: [{ path, value: [...l, ...Array.from({ length: need }, () => this.generate(r.item))] }] }] : undefined);
+					bad('length', tr('The number of items must be {0} (currently {1})', rangeText(r.len), l.length),
+						need > 0 ? [{ title: tr('Add items: {0}', need), ops: [{ path, value: [...l, ...Array.from({ length: need }, () => this.generate(r.item))] }] }] : undefined);
 				}
 				l.forEach((x, i) => out.push(...this.validate(r.item, x, [...path, i], depth + 1)));
 				return out;
@@ -354,7 +356,7 @@ export class Engine {
 			case 'tuple': {
 				const l = items(v);
 				if (!l) return wrong();
-				if (l.length !== r.items.length) bad('length', `항목 개수는 ${r.items.length}개여야 합니다`);
+				if (l.length !== r.items.length) bad('length', tr('There must be exactly {0} items', r.items.length));
 				l.slice(0, r.items.length).forEach((x, i) => out.push(...this.validate(r.items[i], x, [...path, i], depth + 1)));
 				return out;
 			}
@@ -376,11 +378,11 @@ export class Engine {
 					if (!has && !f.optional) {
 						const value = this.generate(f.type);
 						out.push({
-							path, severity: 'error', code: 'missing', message: `필수 값 "${f.key}" 이(가) 없습니다`,
-							fixes: [{ title: `필수 값 "${f.key}" 추가`, preferred: true, ops: [{ path: [...path, f.key], value }] }],
+							path, severity: 'error', code: 'missing', message: tr('Missing required value "{0}"', f.key),
+							fixes: [{ title: tr('Add required value "{0}"', f.key), preferred: true, ops: [{ path: [...path, f.key], value }] }],
 						});
 					} else if (has) {
-						if (f.deprecated) out.push({ path: [...path, f.key], severity: 'warning', code: 'deprecated', message: `"${f.key}" 은(는) 더 이상 사용되지 않습니다`, onKey: true });
+						if (f.deprecated) out.push({ path: [...path, f.key], severity: 'warning', code: 'deprecated', message: tr('"{0}" is deprecated', f.key), onKey: true });
 						out.push(...this.validate(f.type, v[f.key], [...path, f.key], depth + 1));
 					}
 				}
@@ -393,14 +395,14 @@ export class Engine {
 							out.push(...this.validate(this.dynType(d, key), v[key], [...path, key], depth + 1));
 						} else {
 							const e = this.validate(r.dyn[0].keyType, key, [...path, key], depth + 1)[0];
-							out.push({ path: [...path, key], severity: 'error', code: 'key', message: e?.message ?? `잘못된 키 "${key}"`, onKey: true, fixes: [{ title: `"${key}" 제거`, ops: [{ path: [...path, key] }] }] });
+							out.push({ path: [...path, key], severity: 'error', code: 'key', message: e?.message ?? tr('Invalid key "{0}"', key), onKey: true, fixes: [{ title: tr('Remove "{0}"', key), ops: [{ path: [...path, key] }] }] });
 						}
 					} else if (!r.open) {
 						out.push({
-							path: [...path, key], severity: 'warning', code: 'unknown', onKey: true, message: `${this.data.version}에 없는 값 "${key}" (무시됩니다)`,
+							path: [...path, key], severity: 'warning', code: 'unknown', onKey: true, message: tr('"{1}" does not exist in {0} (it is ignored)', this.data.version, key),
 							fixes: [
-								...closest(key, r.fields.map((f) => f.key).filter((k) => !(k in v))).map((c): Fix => ({ title: `"${c}"(으)로 이름 변경`, ops: [{ path: [...path, key] }, { path: [...path, c], value: v[key] }] })),
-								{ title: `"${key}" 제거`, ops: [{ path: [...path, key] }] },
+								...closest(key, r.fields.map((f) => f.key).filter((k) => !(k in v))).map((c): Fix => ({ title: tr('Rename to "{0}"', c), ops: [{ path: [...path, key] }, { path: [...path, c], value: v[key] }] })),
+								{ title: tr('Remove "{0}"', key), ops: [{ path: [...path, key] }] },
 							],
 						});
 					}
@@ -410,10 +412,10 @@ export class Engine {
 		}
 	}
 	private checkNumber(t: string, range: Range | undefined, n: number, bad: (code: string, m: string, f?: Fix[]) => void, path: Path) {
-		if (isIntType(t) && !Number.isInteger(n)) return bad('integer', '정수여야 합니다', [{ title: `${Math.round(n)}(으)로 변경`, ops: [{ path, value: Math.round(n) }] }]);
+		if (isIntType(t) && !Number.isInteger(n)) return bad('integer', tr('Must be an integer'), [{ title: tr('Change to {0}', Math.round(n)), ops: [{ path, value: Math.round(n) }] }]);
 		const lim = INT_LIMITS[t];
-		if (lim && (n < lim[0] || n > lim[1])) bad('range', `${t} 범위(${lim[0]} ~ ${lim[1]})를 벗어났습니다`);
-		else if (!inRange(n, range)) bad('range', `값의 범위: ${rangeText(range!)} (현재 ${n})`, [{ title: `${clampTo(n, range!, isIntType(t))}(으)로 변경`, ops: [{ path, value: clampTo(n, range!, isIntType(t)) }] }]);
+		if (lim && (n < lim[0] || n > lim[1])) bad('range', tr('Outside of the {0} range ({1} to {2})', t, lim[0], lim[1]));
+		else if (!inRange(n, range)) bad('range', tr('Allowed range: {0} (currently {1})', rangeText(range!), n), [{ title: tr('Change to {0}', clampTo(n, range!, isIntType(t))), ops: [{ path, value: clampTo(n, range!, isIntType(t)) }] }]);
 	}
 	private checkString(at: Record<string, any>, s: string, path: Path, bad: (code: string, m: string, f?: Fix[], sev?: Severity) => void) {
 		if (at.id) {
@@ -421,50 +423,50 @@ export class Engine {
 			if (s === '' && o.empty === 'allowed') return;
 			let id = s;
 			if (o.prefix) {
-				if (!id.startsWith(o.prefix)) return bad('id', `"${o.prefix}" 로 시작해야 합니다`);
+				if (!id.startsWith(o.prefix)) return bad('id', tr('Must start with "{0}"', o.prefix));
 				id = id.slice(o.prefix.length);
 			}
 			const tag = id.startsWith('#');
-			if (tag && !o.tags) return bad('id', '여기에는 태그(#)를 사용할 수 없습니다', [{ title: '# 제거', ops: [{ path, value: s.replace('#', '') }] }]);
-			if (!tag && o.tags === 'required') return bad('id', '태그(#…)만 사용할 수 있습니다', [{ title: '# 추가', ops: [{ path, value: '#' + s }] }]);
+			if (tag && !o.tags) return bad('id', tr('Tags (#) are not allowed here'), [{ title: tr('Remove #'), ops: [{ path, value: s.replace('#', '') }] }]);
+			if (!tag && o.tags === 'required') return bad('id', tr('Only tags (#…) are allowed'), [{ title: tr('Add #'), ops: [{ path, value: '#' + s }] }]);
 			if (tag) id = id.slice(1);
-			if (!/^(?:[a-z0-9_.-]*:)?[a-z0-9_./-]+$/.test(id)) return bad('id', `잘못된 리소스 위치 "${s}" (소문자, 숫자, _ - . / 와 "네임스페이스:경로" 형식만 가능)`);
-			if (o.exclude && Object.values(o.exclude).some((x: any) => short(String(x)) === short(id))) return bad('id', `"${id}" 은(는) 여기에 사용할 수 없습니다`);
+			if (!/^(?:[a-z0-9_.-]*:)?[a-z0-9_./-]+$/.test(id)) return bad('id', tr('Invalid resource location "{0}" (only lowercase letters, digits, _ - . / in the form "namespace:path")', s));
+			if (o.exclude && Object.values(o.exclude).some((x: any) => short(String(x)) === short(id))) return bad('id', tr('"{0}" cannot be used here', id));
 			if (!o.registry || o.definition) return;
 			const regName = (tag ? 'tag/' : '') + o.registry;
 			const reg = this.data.registry(regName);
 			if (!reg || !(id.startsWith('minecraft:') || !id.includes(':'))) return;
 			if (!reg.has(short(id)) && !this.data.workspace[regName]?.includes(full(id))) {
 				const p = (tag ? '#' : '') + 'minecraft:';
-				bad('registry', `${this.data.version}에 "${full(id)}" ${o.registry}${tag ? ' 태그' : ''}이(가) 없습니다`,
-					closest(short(id), [...reg]).map((c) => ({ title: `"${p}${c}"(으)로 변경`, ops: [{ path, value: p + c }] })), 'warning');
+				bad('registry', tr('There is no {2}{3} "{1}" in {0}', this.data.version, full(id), o.registry, tag ? tr(' tag') : ''),
+					closest(short(id), [...reg]).map((c) => ({ title: tr('Change to "{0}{1}"', p, c), ops: [{ path, value: p + c }] })), 'warning');
 			}
 		} else if (at.color) {
 			const c = at.color;
-			if (c === 'hex_rgb' && !/^#[0-9a-fA-F]{6}$/.test(s)) bad('color', '#RRGGBB 형식이어야 합니다');
-			if (c === 'hex_argb' && !/^#[0-9a-fA-F]{8}$/.test(s)) bad('color', '#AARRGGBB 형식이어야 합니다');
+			if (c === 'hex_rgb' && !/^#[0-9a-fA-F]{6}$/.test(s)) bad('color', tr('Must have the form #RRGGBB'));
+			if (c === 'hex_argb' && !/^#[0-9a-fA-F]{8}$/.test(s)) bad('color', tr('Must have the form #AARRGGBB'));
 		} else if (at.uuid) {
-			if (!/^[0-9a-f]{1,8}-([0-9a-f]{1,4}-){3}[0-9a-f]{1,12}$/i.test(s)) bad('uuid', 'UUID 형식이어야 합니다', undefined, 'warning');
+			if (!/^[0-9a-f]{1,8}-([0-9a-f]{1,4}-){3}[0-9a-f]{1,12}$/i.test(s)) bad('uuid', tr('Must be a UUID'), undefined, 'warning');
 		} else if (at.text_component) {
 			const { errors } = parse(s, false);
-			if (errors.length) bad('text', 'JSON 텍스트 컴포넌트 문자열이어야 합니다 (예: {"text":"…"})', [{ title: 'JSON 텍스트로 변환', preferred: true, ops: [{ path, value: JSON.stringify({ text: s }) }] }]);
+			if (errors.length) bad('text', tr('Must be a JSON text component string (for example {"text":"…"})'), [{ title: tr('Convert to JSON text'), preferred: true, ops: [{ path, value: JSON.stringify({ text: s }) }] }]);
 		} else if (at.nbt) {
 			const { errors } = parse(s, true);
-			if (errors.length) bad('nbt', `SNBT 오류: ${errors[0].message}`);
+			if (errors.length) bad('nbt', tr('SNBT error: {0}', errors[0].message));
 		}
 	}
 
 	typeName(r: Resolved): string {
 		switch (r.kind) {
-			case 'any': return '임의의';
+			case 'any': return tr('any value');
 			case 'bool': return 'true/false';
-			case 'number': return isIntType(r.num) ? '정수' : '숫자';
-			case 'string': return r.attrs.id ? 'ID 문자열' : '문자열';
+			case 'number': return isIntType(r.num) ? tr('integer') : tr('number');
+			case 'string': return r.attrs.id ? tr('ID string') : tr('string');
 			case 'literal': return JSON.stringify(r.value);
-			case 'enum': return r.base === 'string' ? '선택지 문자열' : '선택지 숫자';
-			case 'list': case 'tuple': case 'array': return '목록';
-			case 'struct': return '객체';
-			case 'union': return [...new Set(r.members.map((m) => this.typeName(this.resolve(m))))].slice(0, 4).join(' 또는 ');
+			case 'enum': return r.base === 'string' ? tr('string choice') : tr('number choice');
+			case 'list': case 'tuple': case 'array': return tr('list');
+			case 'struct': return tr('object');
+			case 'union': return [...new Set(r.members.map((m) => this.typeName(this.resolve(m))))].slice(0, 4).join(tr(' or '));
 		}
 	}
 
@@ -553,9 +555,9 @@ function clampTo(n: number, r: Range, int: boolean): number {
 function valueName(v: Val): string {
 	if (v === null) return 'null';
 	if (isRaw(v)) return v[RAW];
-	if (isTyped(v)) return `[${v[ARR]};] 배열`;
-	if (Array.isArray(v)) return '목록';
-	return typeof v === 'object' ? '객체' : typeof v === 'string' ? '문자열' : typeof v === 'number' ? '숫자' : 'true/false';
+	if (isTyped(v)) return tr('[{0};] array', v[ARR]);
+	if (Array.isArray(v)) return tr('list');
+	return typeof v === 'object' ? tr('object') : typeof v === 'string' ? tr('string') : typeof v === 'number' ? tr('number') : 'true/false';
 }
 export function closest(s: string, options: string[], max = 3): string[] {
 	const limit = Math.max(2, Math.floor(s.length / 3));

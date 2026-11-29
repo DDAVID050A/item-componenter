@@ -1,4 +1,5 @@
 // Loads data, detects versions and analyses documents.
+import { setLanguage, tr } from '../core/i18n.ts';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -22,6 +23,7 @@ export class Workbench {
 	private changed = new vscode.EventEmitter<void>();
 
 	constructor(readonly ctx: vscode.ExtensionContext) {
+		this.readLanguage();
 		const load = (n: string) => JSON.parse(fs.readFileSync(path.join(ctx.extensionPath, 'data', `${n}.json`), 'utf8'));
 		this.raw = { schema: load('schema'), registries: load('registries'), items: load('items'), blocks: load('blocks') };
 		this.onDidChange = this.changed.event;
@@ -34,9 +36,11 @@ export class Workbench {
 		let timer: NodeJS.Timeout | undefined;
 		const rescan = () => { clearTimeout(timer); timer = setTimeout(() => void this.scan(), 1000); };
 		files.onDidCreate(rescan); files.onDidDelete(rescan);
-		ctx.subscriptions.push(meta, files, { dispose: () => clearTimeout(timer) }, vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('itemComponenter')) this.refresh(); }));
+		ctx.subscriptions.push(meta, files, { dispose: () => clearTimeout(timer) }, vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('itemComponenter')) { this.readLanguage(); this.refresh(); } }));
 		void this.scan();
 	}
+
+	private readLanguage() { setLanguage(vscode.workspace.getConfiguration('itemComponenter').get<string>('language', 'en')); }
 
 	refresh() {
 		this.cache.clear();
@@ -65,7 +69,7 @@ export class Workbench {
 	/** Version and where it comes from. */
 	version(uri?: vscode.Uri): { version: string; source: string } {
 		const conf = vscode.workspace.getConfiguration('itemComponenter', uri).get<string>('version', 'auto');
-		if (this.raw.registries.versions.some((v) => v.id === conf)) return { version: conf, source: '설정' };
+		if (this.raw.registries.versions.some((v) => v.id === conf)) return { version: conf, source: tr('setting') };
 		const start = uri?.scheme === 'file' ? path.dirname(uri.fsPath) : vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 		for (let dir = start; dir; ) {
 			const pack = this.pack(dir);
@@ -78,7 +82,7 @@ export class Workbench {
 			if (up === dir) break;
 			dir = up;
 		}
-		return { version: GameData.latest(this.raw), source: '기본값' };
+		return { version: GameData.latest(this.raw), source: tr('default') };
 	}
 	private pack(dir: string): any {
 		if (!this.packs.has(dir)) {

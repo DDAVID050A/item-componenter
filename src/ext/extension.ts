@@ -1,14 +1,15 @@
+import { tr } from '../core/i18n.ts';
 import * as vscode from 'vscode';
 import { complete, componentDoc, cursorAt, hover } from '../core/assist.ts';
 import { GameData } from '../core/data.ts';
 import { TRANSIENT, type FixOp } from '../core/engine.ts';
-import { info } from '../core/ko.ts';
+import { info } from '../core/info.ts';
 import { targetAt, writeComponents, type Target } from '../core/locate.ts';
 import { additionOps, fixAll, suitsItem } from '../core/rules.ts';
 import { set, type Obj } from '../core/value.ts';
 import { context, Workbench } from './context.ts';
 import { EditorPanel } from './panel.ts';
-import { registerPlaceholder } from './window.ts';
+import { Maximizer } from './window.ts';
 
 const SELECTOR: vscode.DocumentSelector = [{ language: 'json' }, { language: 'jsonc' }, { language: 'mcfunction' }];
 const conf = (k: string, uri?: vscode.Uri) => vscode.workspace.getConfiguration('itemComponenter', uri).get<boolean>(k, true);
@@ -16,6 +17,14 @@ const applyOps = (c: Obj, ops: FixOp[]) => ops.reduce((o, op) => set(o, op.path,
 
 export function activate(ctx: vscode.ExtensionContext) {
 	const wb = new Workbench(ctx);
+	const maximizer = (EditorPanel.maximizer = new Maximizer(ctx.asAbsolutePath('media/maximize.ps1')));
+	const prepare = () => {
+		const c = vscode.workspace.getConfiguration('itemComponenter');
+		if (c.get('openLocation', 'newWindow') === 'newWindow' && c.get('maximizeNewWindow', true)) void maximizer.start();
+		else maximizer.dispose();
+	};
+	prepare();
+	ctx.subscriptions.push(maximizer, wb.onDidChange(prepare));
 	const range = (d: vscode.TextDocument, s: number, e: number) => new vscode.Range(d.positionAt(s), d.positionAt(e));
 	const edit = (d: vscode.TextDocument, t: Target, components: Obj) => {
 		const we = new vscode.WorkspaceEdit();
@@ -57,7 +66,7 @@ export function activate(ctx: vscode.ExtensionContext) {
 
 	// ---- status bar -----------------------------------------------------------------------------
 	const status = vscode.window.createStatusBarItem('itemComponenter.version', vscode.StatusBarAlignment.Right, 90);
-	status.name = 'Item ComponentER: Minecraft 버전';
+	status.name = tr('Item ComponentER: Minecraft version');
 	status.command = 'itemComponenter.selectVersion';
 	function updateStatus() {
 		const doc = vscode.window.activeTextEditor?.document;
@@ -77,7 +86,7 @@ export function activate(ctx: vscode.ExtensionContext) {
 		codeLensChanged.fire();
 	};
 	ctx.subscriptions.push(
-		registerPlaceholder(), diagnostics, status, codeLensChanged, wb.onDidChange(refreshAll),
+		diagnostics, status, codeLensChanged, wb.onDidChange(refreshAll),
 		vscode.workspace.onDidOpenTextDocument(schedule),
 		vscode.workspace.onDidChangeTextDocument((e) => schedule(e.document)),
 		vscode.workspace.onDidCloseTextDocument((d) => { diagnostics.delete(d.uri); wb.forget(d); clearTimeout(timers.get(d.uri.toString())); }),
@@ -134,7 +143,7 @@ export function activate(ctx: vscode.ExtensionContext) {
 					const n = t.entries.length;
 					const bad = a.issues.filter((i) => i.target === t && i.issue.severity !== 'info').length;
 					return new vscode.CodeLens(range(doc, t.start, t.start), {
-						title: n ? `$(symbol-property) 컴포넌트 ${n}개 편집${bad ? ` · 문제 ${bad}개` : ''}` : '$(add) 컴포넌트 추가', command: 'itemComponenter.edit', arguments: [doc.uri, t.anchor],
+						title: n ? tr('$(symbol-property) Edit {0} components{1}', n, bad ? tr(' · {0} problems', bad) : '') : tr('$(add) Add components'), command: 'itemComponenter.edit', arguments: [doc.uri, t.anchor],
 					});
 				});
 			},
@@ -157,7 +166,7 @@ export function activate(ctx: vscode.ExtensionContext) {
 				}
 				const t = targetAt(a.located.targets, s);
 				if (t?.closed && !t.errors.length && a.issues.filter((i) => i.target === t && i.issue.fixes?.some((f) => f.preferred)).length > 1) {
-					const act = new vscode.CodeAction('이 아이템의 문제 모두 자동 수정', vscode.CodeActionKind.QuickFix);
+					const act = new vscode.CodeAction(tr('Fix all problems of this item'), vscode.CodeActionKind.QuickFix);
 					act.edit = edit(doc, t, fixAll(a.engine, context(t)));
 					out.push(act);
 				}
@@ -180,7 +189,7 @@ export function activate(ctx: vscode.ExtensionContext) {
 			t = same[0] ?? (a.located.targets.length === 1 ? a.located.targets[0] : undefined);
 		}
 		if (!t && a.located.targets.length) {
-			const pick = await vscode.window.showQuickPick(a.located.targets.map((x) => ({ label: x.itemId ?? x.label, description: `${doc.positionAt(x.start).line + 1}번째 줄`, detail: Object.keys(x.components).join(', '), x })), { placeHolder: '편집할 아이템을 선택하세요' });
+			const pick = await vscode.window.showQuickPick(a.located.targets.map((x) => ({ label: x.itemId ?? x.label, description: tr('line {0}', doc.positionAt(x.start).line + 1), detail: Object.keys(x.components).join(', '), x })), { placeHolder: tr('Select the item to edit') });
 			if (!pick) return 'cancelled' as const;
 			t = pick.x;
 		}
@@ -191,8 +200,8 @@ export function activate(ctx: vscode.ExtensionContext) {
 			const c = await current(uri, anchor);
 			if (c === 'cancelled') return;
 			if (!c?.t) {
-				const go = '새 아이템 만들기';
-				if ((await vscode.window.showInformationMessage('여기에서 편집할 아이템을 찾지 못했습니다.', go)) === go) await EditorPanel.open(wb);
+				const go = tr('Create a new item');
+				if ((await vscode.window.showInformationMessage(tr('There is no item to edit here.'), go)) === go) await EditorPanel.open(wb);
 				return;
 			}
 			await EditorPanel.open(wb, c.doc, c.t);
@@ -201,14 +210,14 @@ export function activate(ctx: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('itemComponenter.addComponent', async () => {
 			const c = await current();
 			if (c === 'cancelled') return;
-			if (!c?.t) { void vscode.window.showInformationMessage('커서 위치에 아이템이 없습니다.'); return; }
+			if (!c?.t) { void vscode.window.showInformationMessage(tr('There is no item at the cursor.')); return; }
 			const { doc, a, t } = c;
-			if (!t.closed || t.errors.length) { void vscode.window.showWarningMessage('먼저 문법 오류를 고쳐 주세요.'); return; }
+			if (!t.closed || t.errors.length) { void vscode.window.showWarningMessage(tr('Fix the syntax errors first.')); return; }
 			const used = new Set(Object.keys(t.components).map((k) => k.replace(/^!?(minecraft:)?/, '')));
 			const items = a.engine.data.components().filter((id) => !TRANSIENT.has(id) && !used.has(id))
 				.map((id) => ({ label: id, description: info(id)?.name, detail: info(id)?.desc, ok: !t.itemId || suitsItem(a.engine, id, t.itemId) }))
 				.sort((x, y) => Number(y.ok) - Number(x.ok));
-			const pick = await vscode.window.showQuickPick(items, { placeHolder: `${t.itemId ?? t.label}에 추가할 컴포넌트 (필요한 컴포넌트도 함께 추가됩니다)`, matchOnDescription: true, matchOnDetail: true });
+			const pick = await vscode.window.showQuickPick(items, { placeHolder: tr('Component to add to {0} (required components are added as well)', t.itemId ?? t.label), matchOnDescription: true, matchOnDetail: true });
 			if (!pick) return;
 			const add = additionOps(a.engine, context(t), pick.label);
 			await vscode.workspace.applyEdit(edit(doc, t, applyOps(t.components, add.ops)));
@@ -219,13 +228,13 @@ export function activate(ctx: vscode.ExtensionContext) {
 			const cur = vscode.workspace.getConfiguration('itemComponenter', doc?.uri);
 			const latest = GameData.latest(wb.raw);
 			const pick = await vscode.window.showQuickPick([
-				{ label: 'auto', description: 'pack.mcmeta에서 자동 감지' },
-				...[...wb.raw.registries.versions].reverse().map((v) => ({ label: v.id, description: `팩 포맷 ${v.format.join('.')}${v.id === latest ? ' · 최신 정식 버전' : v.release ? '' : ` · ${v.tag}`}` })),
-			], { placeHolder: `현재: ${wb.version(doc?.uri).version}` });
+				{ label: 'auto', description: tr('detected from pack.mcmeta') },
+				...[...wb.raw.registries.versions].reverse().map((v) => ({ label: v.id, description: tr('pack format {0}{1}', v.format.join('.'), v.id === latest ? tr(' · latest release') : v.release ? '' : ` · ${v.tag}`) })),
+			], { placeHolder: tr('Current: {0}', wb.version(doc?.uri).version) });
 			if (pick) await cur.update('version', pick.label, vscode.workspace.workspaceFolders ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
 		}),
 	);
-	return { workbench: wb, componentDoc };
+	return { workbench: wb, componentDoc, maximizer };
 }
 
 export function deactivate() { /* subscriptions are disposed by VS Code */ }
