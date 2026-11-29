@@ -156,7 +156,6 @@
 	"The item was not found. It was deleted from the document or contains a syntax error.": "아이템을 찾을 수 없습니다. 문서에서 아이템이 삭제되었거나 문법 오류가 있습니다.",
 	"A bracket is not closed": "괄호가 닫히지 않았습니다",
 	"The document contains a syntax error: {0}": "문서에 문법 오류가 있습니다: {0}",
-	"Components: {0}": "컴포넌트: {0}",
 	"$(check) Copied": "$(check) 복사했습니다",
 	"Open an editor to insert into first.": "삽입할 편집기를 먼저 열어 주세요.",
 	"The document could not be changed.": "문서를 수정하지 못했습니다.",
@@ -243,5 +242,6 @@
 	"A new item is not part of a document. Use Export to copy or insert it.": "새 아이템은 문서에 속해 있지 않습니다. 내보내기로 복사하거나 삽입하세요.",
 	"Saved": "저장했습니다",
 	"The document could not be saved.": "문서를 저장하지 못했습니다.",
-	"Unsaved changes (Ctrl+S to save)": "저장하지 않은 변경 사항 (Ctrl+S로 저장)"
+	"Unsaved changes (Ctrl+S to save)": "저장하지 않은 변경 사항 (Ctrl+S로 저장)",
+	"Select the item to open in a new tab": "새 탭에서 열 아이템을 선택하세요"
 }

@@ -38,7 +38,7 @@ public static List<string> All(uint want) { var r = new List<string>(); EnumWind
 	const enc = Buffer.from(script, 'utf16le').toString('base64');
 	return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', enc], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').map((l) => l.trim()).filter(Boolean);
 }
-const uiWindows = () => windows().filter((l) => l.includes('Components: apple')).map((l) => l.split('|').pop());
+const uiWindows = () => windows().filter((l) => l.includes('apple - a.mcfunction:2')).map((l) => l.split('|').pop());
 
 export async function run(): Promise<void> {
 	const log: string[] = [];
@@ -88,11 +88,11 @@ export async function run(): Promise<void> {
 		const line2 = fn.offsetAt(new vscode.Position(1, 0));
 		const anchor = line2 + fn.lineAt(1).text.indexOf('apple');
 		await vscode.commands.executeCommand('itemComponenter.edit', fn.uri, anchor);
-		await until(() => vscode.window.tabGroups.all.some((g) => g.tabs.some((t) => t.label === 'Components: apple')), 'panel');
+		await until(() => vscode.window.tabGroups.all.some((g) => g.tabs.some((t) => t.label === 'apple - a.mcfunction:2')), 'panel');
 		log.push('panel opens');
 
 		// default: a new, maximized window; the placeholder is gone and the main window keeps its editors
-		const uiGroup = () => vscode.window.tabGroups.all.find((g) => g.tabs.some((t) => t.label === 'Components: apple'))!;
+		const uiGroup = () => vscode.window.tabGroups.all.find((g) => g.tabs.some((t) => t.label === 'apple - a.mcfunction:2'))!;
 		await until(() => uiGroup().tabs.length === 1, 'placeholder closed');
 		assert.strictEqual(vscode.window.tabGroups.all.length, 2);
 		const layout = () => JSON.stringify([vscode.window.visibleTextEditors.map((e) => [e.document.uri.path, e.viewColumn]), vscode.window.tabGroups.all.map((g) => [g.viewColumn, g.isActive, g.tabs.map((t) => [t.label, t.isActive])])]);
@@ -105,7 +105,7 @@ export async function run(): Promise<void> {
 		}
 		log.push('maximized new window');
 		// an unpainted window only has a handful of colors
-		const colors = () => Number(windows().find((l) => l.includes('Components: apple'))?.split('|')[2] ?? 0);
+		const colors = () => Number(windows().find((l) => l.includes('apple - a.mcfunction:2'))?.split('|')[2] ?? 0);
 		if (win) await until(() => colors() > 100, 'window is painted').catch((e) => { throw new Error(`${e.message} ${windows()}`); });
 		log.push('window is painted');
 
@@ -117,6 +117,27 @@ export async function run(): Promise<void> {
 		await vscode.window.tabGroups.close([...uiGroup().tabs]);
 		await until(() => vscode.window.tabGroups.all.length === 1, 'window closes with its last editor');
 		log.push('window reuse');
+
+		// several items of one file: a tab each
+		const tabLabels = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).map((x) => x.label).filter((x) => x.includes(' - a.mcfunction')).sort();
+		await vscode.window.showTextDocument(fn, vscode.ViewColumn.One);
+		const anchors = () => api.workbench.locate(fn).targets.map((x: any) => x.anchor) as number[];
+		for (const a of [...anchors(), ...anchors()]) await vscode.commands.executeCommand('itemComponenter.edit', fn.uri, a);
+		await until(() => tabLabels().join() === 'apple - a.mcfunction:2,stick - a.mcfunction:1', 'two tabs').catch((e) => { throw new Error(`${e.message} ${layout()}`); });
+		assert.strictEqual(vscode.window.tabGroups.all.length, 2);
+		assert.strictEqual(uiGroup().tabs.length, 2);
+		log.push('a tab per item');
+		// the + button offers the items of the open files
+		const pickOpen = vscode.commands.executeCommand('itemComponenter.open');
+		await wait(800);
+		await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem'); // first entry: new item
+		await pickOpen;
+		await until(() => uiGroup().tabs.length === 3, 'new item through +');
+		assert.strictEqual(vscode.window.tabGroups.all.length, 2);
+		log.push('+ button');
+		await vscode.window.tabGroups.close([...uiGroup().tabs]);
+		await until(() => vscode.window.tabGroups.all.length === 1, 'all tabs closed');
+		await wait(300);
 
 		const cfg = vscode.workspace.getConfiguration('itemComponenter');
 		await cfg.update('maximizeNewWindow', false, vscode.ConfigurationTarget.Global);
@@ -139,7 +160,7 @@ export async function run(): Promise<void> {
 				const opened = Date.now() - t0;
 				await until(() => api.maximizer.lastDelay !== undefined, 'helper again');
 				await wait(1500);
-				log.push(`round ${i}: command ${opened} ms, maximized after ${api.maximizer.lastDelay} ms, ${windows().filter((l) => l.includes('Components: apple'))}`);
+				log.push(`round ${i}: command ${opened} ms, maximized after ${api.maximizer.lastDelay} ms, ${windows().filter((l) => l.includes('apple - a.mcfunction:2'))}`);
 				assert.deepStrictEqual(uiWindows(), ['True']);
 				assert.ok(colors() > 100, 'painted');
 				await vscode.window.tabGroups.close([...uiGroup().tabs]);
@@ -192,7 +213,7 @@ export async function run(): Promise<void> {
 		assert.ok(fn.isDirty);
 		// the keybinding reaches the active editor, which answers through its webview
 		await cfg.update('openLocation', 'newWindow', vscode.ConfigurationTarget.Global);
-		await vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((x) => x.label === 'Components: apple'));
+		await vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((x) => x.label === 'apple - a.mcfunction:2'));
 		await vscode.window.showTextDocument(fn, vscode.ViewColumn.One);
 		await vscode.commands.executeCommand('itemComponenter.edit', fn.uri, anchor);
 		await wait(2500);
@@ -201,6 +222,47 @@ export async function run(): Promise<void> {
 		assert.strictEqual(disk(), 'give @s minecraft:bread');
 		ed = await vscode.window.showTextDocument(fn, vscode.ViewColumn.One);
 		log.push('save');
+
+		{
+			const two = await vscode.workspace.openTextDocument({ language: 'mcfunction', content: 'give @s stick\ngive @s apple\ngive @s stone\n' });
+			const te = await vscode.window.showTextDocument(two, vscode.ViewColumn.One);
+			const mk = (i: number) => {
+				const p = new (EditorPanel as any)(api.workbench, two, api.workbench.locate(two).targets[i]);
+				p.ready = true;
+				p.msgs = [];
+				p.post = (m: any) => p.msgs.push(m);
+				return p;
+			};
+			const [p1, p2] = [mk(0), mk(1)];
+			const send = (p: any, components: any, itemId: string) => p.receive({ type: 'change', components, itemId, count: 1 });
+			await send(p1, { rarity: 'epic' }, 'stick');
+			await send(p2, { rarity: 'rare' }, 'apple');
+			await Promise.all([send(p1, { rarity: 'common' }, 'stick'), send(p2, { max_stack_size: 5 }, 'apple')]);
+			await until(() => two.getText() === 'give @s stick[rarity="common"]\ngive @s apple[max_stack_size=5]\ngive @s stone\n', `both edits: ${two.getText()}`);
+			assert.deepStrictEqual([p1.panel.title.split(' - ')[0], p2.panel.title.split(' - ')[0]], ['stick', 'apple']);
+			// deleting the line of the second must not make it take over the third
+			const line = (n: number) => new vscode.Range(n, 0, n + 1, 0);
+			await te.edit((b) => b.delete(line(1)));
+			await until(() => p2.msgs.some((m: any) => m.state?.broken), 'deleted item');
+			await send(p2, { rarity: 'epic' }, 'apple');
+			assert.strictEqual(two.getText(), 'give @s stick[rarity="common"]\ngive @s stone\n');
+			await send(p1, { rarity: 'rare' }, 'stick');
+			assert.strictEqual(two.lineAt(0).text, 'give @s stick[rarity="rare"]');
+			// it is found again when it comes back
+			p2.state = { ...p2.state, components: { max_stack_size: 5 } };
+			await te.edit((b) => b.insert(new vscode.Position(0, 0), 'give @s apple[max_stack_size=5]\n'));
+			await send(p2, { max_stack_size: 6 }, 'apple');
+			await send(p1, { rarity: 'epic' }, 'stick');
+			assert.strictEqual(two.getText(), 'give @s apple[max_stack_size=6]\ngive @s stick[rarity="epic"]\ngive @s stone\n');
+			// rewriting the line keeps the same item
+			await te.edit((b) => b.replace(line(1), 'give @a stick[rarity="rare"] 2\n'));
+			await send(p1, { rarity: 'common' }, 'stick');
+			assert.strictEqual(two.lineAt(1).text, 'give @a stick[rarity="common"] 2');
+			p1.panel.dispose();
+			p2.panel.dispose();
+			ed = await vscode.window.showTextDocument(fn, vscode.ViewColumn.One);
+		}
+		log.push('several editors of a document');
 
 		// typing above moves the anchor, typing inside updates the panel
 		await ed.edit((b) => b.insert(new vscode.Position(0, 0), '# comment\n'));

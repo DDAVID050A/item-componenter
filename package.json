@@ -2,7 +2,7 @@
   "name": "item-componenter",
   "displayName": "Item ComponentER",
   "description": "%ext.description%",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "icon": "media/icon.png",
   "publisher": "ddavid050a",
   "private": true,
@@ -73,6 +73,12 @@
         "command": "itemComponenter.save",
         "title": "%cmd.save%",
         "category": "Item ComponentER"
+      },
+      {
+        "command": "itemComponenter.open",
+        "title": "%cmd.open%",
+        "category": "Item ComponentER",
+        "icon": "$(add)"
       }
     ],
     "menus": {
@@ -90,8 +96,13 @@
       ],
       "editor/title": [
         {
+          "command": "itemComponenter.open",
+          "when": "activeWebviewPanelId == 'itemComponenter'",
+          "group": "navigation@1"
+        },
+        {
           "command": "itemComponenter.edit",
-          "when": "itemComponenter.supported",
+          "when": "itemComponenter.supported && activeWebviewPanelId != 'itemComponenter'",
           "group": "navigation"
         }
       ],

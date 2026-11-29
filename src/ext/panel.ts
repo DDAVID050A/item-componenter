@@ -32,21 +32,21 @@ export class EditorPanel {
 		const conf = vscode.workspace.getConfiguration('itemComponenter', doc?.uri);
 		const newWindow = conf.get<string>('openLocation', 'newWindow') === 'newWindow';
 		if (doc && target) {
-			const p = [...EditorPanel.panels].find((x) => x.doc?.uri.toString() === doc.uri.toString());
+			const p = EditorPanel.showing(doc, target);
 			if (p) {
-				p.bind(doc, target);
 				p.panel.reveal(undefined, !p.inWindow);
 				return;
 			}
 		}
-		if (!newWindow) {
-			new EditorPanel(wb, doc, target);
+		// Further items become tabs next to the ones that are already open
+		const open = [...EditorPanel.panels].filter((x) => x.inWindow === newWindow && x.panel.viewColumn !== undefined);
+		const other = open.find((x) => x === EditorPanel.last) ?? open[0];
+		if (other) {
+			new EditorPanel(wb, doc, target, { viewColumn: other.panel.viewColumn!, preserveFocus: !newWindow && !!doc }).inWindow = newWindow;
 			return;
 		}
-		// One window is enough: further items become tabs of it
-		const other = [...EditorPanel.panels].find((x) => x.inWindow && x.panel.viewColumn !== undefined);
-		if (other) {
-			new EditorPanel(wb, doc, target, { viewColumn: other.panel.viewColumn!, preserveFocus: false }).inWindow = true;
+		if (!newWindow) {
+			new EditorPanel(wb, doc, target);
 			return;
 		}
 		const panel = new EditorPanel(wb, doc, target, { viewColumn: vscode.ViewColumn.Active, preserveFocus: false }, false);
@@ -63,6 +63,12 @@ export class EditorPanel {
 		}
 	}
 	private inWindow = false;
+	/** The editor of an item, if it is open. */
+	static showing(doc: vscode.TextDocument, target: Target): EditorPanel | undefined {
+		return [...EditorPanel.panels].find((p) => !p.lost && p.anchor === target.anchor && p.doc?.uri.toString() === doc.uri.toString());
+	}
+	/** Documents with open editors. */
+	static documents(): vscode.TextDocument[] { return [...EditorPanel.panels].flatMap((p) => (p.doc ? [p.doc] : [])); }
 	private async shown(): Promise<boolean> {
 		for (let i = 0; i < 200 && !this.panel.active; i++) await new Promise((r) => setTimeout(r, 10));
 		return this.panel.active;
@@ -105,13 +111,6 @@ export class EditorPanel {
 
 	private post(m: ToWebview) { if (this.ready) void this.panel.webview.postMessage(m); }
 
-	private bind(doc: vscode.TextDocument, target: Target) {
-		this.doc = doc;
-		this.queued = undefined;
-		this.state = this.read(target);
-		this.post({ type: 'state', state: this.state, reset: true });
-		this.postDirty();
-	}
 	/** Documents are closed and reopened when their language changes or their tab is closed. */
 	private async reopen() {
 		const uri = this.doc!.uri;
@@ -135,12 +134,30 @@ export class EditorPanel {
 			file: `${name}:${this.doc.positionAt(t.start).line + 1}`, canChangeItem: !!t.itemRange, broken: err && tr('The document contains a syntax error: {0}', err.message),
 		};
 	}
-	private panelTitle(t: Target) { if (this.panel) this.panel.title = tr('Components: {0}', (t.itemId ?? t.label).replace(/^minecraft:/, '')); }
+	private panelTitle(t: Target) {
+		const title = `${(t.itemId ?? t.label).replace(/^minecraft:/, '')} - ${this.doc!.uri.path.split('/').pop()}:${this.doc!.positionAt(t.start).line + 1}`;
+		if (this.panel.title !== title) this.panel.title = title;
+	}
 	private anchor = 0;
+	/** The text around the item was replaced: only take an item that is recognisably the same */
+	private lost = false;
+	/** Text that replaced the item */
+	private replaced?: [number, number];
 	private target(): Target | undefined {
 		if (!this.doc) return undefined;
 		const { targets, errors } = this.wb.locate(this.doc);
-		const t = targets.find((x) => x.anchor === this.anchor) ?? targetAt(targets, this.anchor + 1);
+		const free = targets.filter((x) => { const p = EditorPanel.showing(this.doc!, x); return !p || p === this; });
+		let t: Target | undefined;
+		if (this.lost) {
+			const same = free.filter((x) => x.itemId === this.state.itemId && equal(x.components, this.state.components));
+			const [a, b] = this.replaced ?? [0, 0];
+			const inside = free.filter((x) => x.anchor >= a && x.anchor < b && x.itemId === this.state.itemId);
+			t = same.sort((x, y) => Math.abs(x.anchor - this.anchor) - Math.abs(y.anchor - this.anchor))[0] ?? (inside.length === 1 ? inside[0] : undefined);
+			if (!t) return undefined;
+			this.lost = false;
+			this.replaced = undefined;
+			this.anchor = t.anchor;
+		} else t = free.find((x) => x.anchor === this.anchor) ?? targetAt(free, this.anchor + 1);
 		// A JSON file with syntax errors inside of the item must not be rewritten
 		if (t?.kind !== 'command' && t) {
 			const e = errors.find((x) => x.start >= t.start && x.end <= t.end + 1);
@@ -154,14 +171,27 @@ export class EditorPanel {
 		this.postDirty();
 		if (!e.contentChanges.length) return;
 		let delta = 0;
-		for (const c of e.contentChanges) if (c.rangeOffset + c.rangeLength <= this.anchor && c.rangeOffset < this.anchor + (c.rangeLength ? 1 : 0.5)) delta += c.text.length - c.rangeLength;
-		this.anchor += delta;
+		let cover: vscode.TextDocumentContentChangeEvent | undefined;
+		for (const c of e.contentChanges) {
+			const removed = !this.applying && c.rangeOffset === this.anchor && c.rangeLength > 0 && !c.text;
+			if (c.rangeOffset + c.rangeLength <= this.anchor) delta += c.text.length - c.rangeLength;
+			else if (c.rangeOffset < this.anchor || removed) cover = c;
+		}
+		if (cover) {
+			this.lost = true;
+			this.anchor = cover.rangeOffset + delta;
+			this.replaced = [this.anchor, this.anchor + cover.text.length];
+		} else {
+			this.anchor += delta;
+			if (this.lost) this.replaced = undefined;
+		}
 		this.refresh();
 	}
 	/** Re-reads the document; tells the webview only if something differs from what it shows. */
 	private refresh() {
 		if (this.applying || this.queued) return;
 		const next = this.read(this.target());
+		if (this.lost) this.queued = undefined;
 		const cur = this.state;
 		this.state = next;
 		if (!equal(next as any, cur as any)) this.post({ type: 'state', state: next });
@@ -232,10 +262,16 @@ export class EditorPanel {
 		}
 	}
 
+	/** Editors write one after the other: edits made for an older version of the document are rejected. */
+	private static writing: Promise<unknown> = Promise.resolve();
 	private async flush() {
 		if (this.applying) return;
 		this.applying = true;
+		const before = EditorPanel.writing;
+		let finished!: () => void;
+		EditorPanel.writing = new Promise<void>((r) => { finished = r; });
 		try {
+			await before;
 			while (this.queued && this.doc) {
 				const q = this.queued;
 				this.queued = undefined;
@@ -258,6 +294,7 @@ export class EditorPanel {
 			}
 		} finally {
 			this.applying = false;
+			finished();
 		}
 		this.refresh();
 	}

@@ -195,6 +195,14 @@ export function activate(ctx: vscode.ExtensionContext) {
 		}
 		return { doc, a, t };
 	};
+	/** Files that are open as tabs or in an editor. */
+	const openDocuments = async (): Promise<vscode.TextDocument[]> => {
+		const uris = new Map<string, vscode.Uri>();
+		for (const tab of vscode.window.tabGroups.all.flatMap((g) => g.tabs)) if (tab.input instanceof vscode.TabInputText) uris.set(tab.input.uri.toString(), tab.input.uri);
+		for (const d of EditorPanel.documents()) uris.set(d.uri.toString(), d.uri);
+		const docs = await Promise.all([...uris.values()].map(async (u) => { try { return await vscode.workspace.openTextDocument(u); } catch { return undefined; } }));
+		return docs.filter((d): d is vscode.TextDocument => !!d && !!wb.supports(d));
+	};
 	ctx.subscriptions.push(
 		vscode.commands.registerCommand('itemComponenter.edit', async (uri?: vscode.Uri, anchor?: number) => {
 			const c = await current(uri, anchor);
@@ -205,6 +213,27 @@ export function activate(ctx: vscode.ExtensionContext) {
 				return;
 			}
 			await EditorPanel.open(wb, c.doc, c.t);
+		}),
+		// The + button of the editor
+		vscode.commands.registerCommand('itemComponenter.open', async () => {
+			interface Item extends vscode.QuickPickItem { doc?: vscode.TextDocument; target?: Target; version?: number; create?: boolean }
+			const list: Item[] = [{ label: `$(add) ${tr('Create a new item')}`, create: true }];
+			for (const doc of await openDocuments()) {
+				const targets = wb.locate(doc).targets;
+				if (!targets.length) continue;
+				list.push({ label: vscode.workspace.asRelativePath(doc.uri), kind: vscode.QuickPickItemKind.Separator });
+				for (const target of targets)
+					list.push({
+						label: `${EditorPanel.showing(doc, target) ? '$(check) ' : ''}${target.itemId ?? target.label}`, description: `${doc.uri.path.split('/').pop()}:${doc.positionAt(target.start).line + 1}`,
+						detail: Object.keys(target.components).map((k) => k.replace('minecraft:', '')).join(', ') || undefined, doc, target, version: doc.version,
+					});
+			}
+			const pick = await vscode.window.showQuickPick(list, { placeHolder: tr('Select the item to open in a new tab'), matchOnDescription: true, matchOnDetail: true });
+			if (pick?.create) await EditorPanel.open(wb);
+			if (!pick?.doc || !pick.target) return;
+			// The file may have changed while the list was open
+			const target = pick.version === pick.doc.version ? pick.target : wb.locate(pick.doc).targets.find((x) => x.anchor === pick.target!.anchor && x.itemId === pick.target!.itemId);
+			if (target) await EditorPanel.open(wb, pick.doc, target);
 		}),
 		vscode.commands.registerCommand('itemComponenter.save', () => EditorPanel.saveActive()),
 		vscode.commands.registerCommand('itemComponenter.new', () => EditorPanel.open(wb)),

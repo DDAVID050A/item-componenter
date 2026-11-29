@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.5
+
+- Each item now opens in its own tab of the editor, instead of replacing the one before.
+- Added a + button that opens another item of the open files, or a new item.
+- The tab shows the file and line of the item.
+- If the line of an item is deleted, its tab no longer switches to another item.
+
 ## 0.0.4
 
 - Added a demonstration and a link to the full video to the description.

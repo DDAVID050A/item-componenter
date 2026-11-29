@@ -24,6 +24,8 @@ Supported versions: 1.20.5 – 26.4 (26.4 uses pre-2 data). The interface follow
 
 Changes in the editor are written to the document immediately, and the editor follows changes in the document. Press `Ctrl+S` in the editor to save the document; `●` marks unsaved changes. To undo, click into the document and press `Ctrl+Z`.
 
+Each item opens in its own tab. The `+` button at the top right opens another item of the open files, or a new one.
+
 The editor opens in a **new, maximized window** by default. Set `itemComponenter.openLocation` to `beside` to open it next to the document, or turn off `itemComponenter.maximizeNewWindow` to keep the window at its normal size.
 
 #### Where items are found
@@ -109,6 +111,8 @@ Minecraft 데이터 팩의 **아이템 컴포넌트**를 쉽게 편집하는 VS 
 | 버전 바꾸기 | 오른쪽 아래 상태 표시줄의 `MC x.y.z` |
 
 편집기에서 바꾼 내용은 문서에 바로 반영되고, 문서를 고치면 편집기도 갱신됩니다. 편집기에서 `Ctrl+S`를 누르면 문서가 저장되고, 저장하지 않은 변경은 `●`로 표시됩니다. 실행 취소는 문서 쪽을 클릭한 뒤 `Ctrl+Z`를 누르세요.
+
+아이템마다 별도의 탭으로 열립니다. 오른쪽 위의 `+` 버튼으로 열린 파일의 다른 아이템이나 새 아이템을 열 수 있습니다.
 
 편집기는 기본적으로 **최대화된 새 창**에서 열립니다. 문서 옆에 띄우려면 `itemComponenter.openLocation`을 `beside`로 바꾸세요. 새 창의 자동 최대화는 `itemComponenter.maximizeNewWindow`로 끌 수 있습니다.
 

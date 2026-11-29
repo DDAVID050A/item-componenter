@@ -14,5 +14,6 @@
   "cfg.diagnostics.enable": "Report problems of components.",
   "cfg.diagnostics.hints": "Also report hints, such as components that may have no effect.",
   "cfg.openLocation.newWindow": "In a separate window. If an editor window is already open, as a tab of it.",
-  "cfg.openLocation.beside": "Beside the document."
+  "cfg.openLocation.beside": "Beside the document.",
+  "cmd.open": "Open Item in New Tab"
 }

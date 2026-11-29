@@ -14,5 +14,6 @@
   "cfg.diagnostics.enable": "컴포넌트 문제를 표시합니다.",
   "cfg.diagnostics.hints": "효과가 없을 수 있는 컴포넌트 등 안내도 표시합니다.",
   "cfg.openLocation.newWindow": "별도의 새 창에서 엽니다. 이미 열린 편집기 창이 있으면 그 창의 탭으로 엽니다.",
-  "cfg.openLocation.beside": "문서 옆에 나란히 엽니다."
+  "cfg.openLocation.beside": "문서 옆에 나란히 엽니다.",
+  "cmd.open": "새 탭에서 아이템 열기"
 }
