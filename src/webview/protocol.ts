@@ -25,7 +25,12 @@ export interface ItemState {
 export type ToWebview =
 	| { type: 'init'; raw: RawData; workspace: WorkspaceIds; state: ItemState }
 	| { type: 'state'; state: ItemState; reset?: boolean }
-	| { type: 'ids'; workspace: WorkspaceIds };
+	| { type: 'ids'; workspace: WorkspaceIds }
+	/** the document has unsaved changes */
+	| { type: 'dirty'; dirty: boolean }
+	/** asks for changes that were not sent yet, followed by `save` */
+	| { type: 'save' }
+	| { type: 'saved'; ok: boolean };
 
 export type ToExtension =
 	| { type: 'ready' }
@@ -34,4 +39,5 @@ export type ToExtension =
 	| { type: 'copy'; text: string }
 	| { type: 'insert'; text: string }
 	| { type: 'newFile'; text: string; lang: string }
+	| { type: 'save' }
 	| { type: 'reveal' };

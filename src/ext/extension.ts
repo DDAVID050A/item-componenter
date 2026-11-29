@@ -206,6 +206,7 @@ export function activate(ctx: vscode.ExtensionContext) {
 			}
 			await EditorPanel.open(wb, c.doc, c.t);
 		}),
+		vscode.commands.registerCommand('itemComponenter.save', () => EditorPanel.saveActive()),
 		vscode.commands.registerCommand('itemComponenter.new', () => EditorPanel.open(wb)),
 		vscode.commands.registerCommand('itemComponenter.addComponent', async () => {
 			const c = await current();

@@ -7,7 +7,7 @@
 A VS Code extension for editing **item components** in Minecraft data packs.
 Components and their types are generated from [SpyglassMC/vanilla-mcdoc](https://github.com/SpyglassMC/vanilla-mcdoc/tree/main/java); ids per version and default item components come from [misode/mcmeta](https://github.com/misode/mcmeta).
 
-Supported versions: 1.20.5 – 26.4 (26.4 uses pre-2 data). The interface is in English by default; set `itemComponenter.language` to `ko` for Korean.
+Supported versions: 1.20.5 – 26.4 (26.4 uses pre-2 data). The interface follows the display language of VS Code: Korean if it is Korean, English otherwise.
 
 ### Usage
 
@@ -18,7 +18,7 @@ Supported versions: 1.20.5 – 26.4 (26.4 uses pre-2 data). The interface is in 
 | Add a single component | Command palette → `Item ComponentER: Quickly Add Component` |
 | Change the version | `MC x.y.z` in the status bar |
 
-Changes in the editor are written to the document immediately, and the editor follows changes in the document. To undo, click into the document and press `Ctrl+Z`.
+Changes in the editor are written to the document immediately, and the editor follows changes in the document. Press `Ctrl+S` in the editor to save the document; `●` marks unsaved changes. To undo, click into the document and press `Ctrl+Z`.
 
 The editor opens in a **new, maximized window** by default. Set `itemComponenter.openLocation` to `beside` to open it next to the document, or turn off `itemComponenter.maximizeNewWindow` to keep the window at its normal size.
 
@@ -42,7 +42,6 @@ Problems are shown in the editor and in the document, and can be fixed with quic
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `itemComponenter.language` | `en` | Language of the editor and messages: `en` or `ko` |
 | `itemComponenter.version` | `auto` | Minecraft version; `auto` reads `pack.mcmeta` |
 | `itemComponenter.openLocation` | `newWindow` | Where the editor opens: `newWindow` or `beside` |
 | `itemComponenter.maximizeNewWindow` | `true` | Maximize the new window (Windows only) |
@@ -92,18 +91,18 @@ MIT. `data/` contains content generated from vanilla-mcdoc (MIT, © 2022 Spyglas
 Minecraft 데이터 팩의 **아이템 컴포넌트**를 쉽게 편집하는 VS Code 확장입니다.
 컴포넌트 목록과 형식은 [SpyglassMC/vanilla-mcdoc](https://github.com/SpyglassMC/vanilla-mcdoc/tree/main/java)에서, 버전별 ID와 아이템 기본값은 [misode/mcmeta](https://github.com/misode/mcmeta)에서 생성합니다.
 
-지원 버전: 1.20.5 ~ 26.4 (26.4는 pre-2 데이터 기준). 화면의 기본 언어는 영어이며, `itemComponenter.language`를 `ko`로 바꾸면 한국어로 표시됩니다.
+지원 버전: 1.20.5 ~ 26.4 (26.4는 pre-2 데이터 기준). 화면은 VS Code의 표시 언어를 따릅니다. 한국어이면 한국어로, 그 밖에는 영어로 표시됩니다.
 
 ### 사용법
 
 | 하고 싶은 것 | 방법 |
 | --- | --- |
-| 문서의 아이템 편집 | 아이템 위의 `Edit components`(컴포넌트 편집) 링크, 우클릭 메뉴, 또는 `Ctrl+Alt+C` |
-| 새 아이템 만들기 | 명령 팔레트 → `Item ComponentER: Create New Item` (`/give`, 조합법, 루트 테이블 등으로 내보내기) |
-| 컴포넌트 하나만 추가 | 명령 팔레트 → `Item ComponentER: Quickly Add Component` |
+| 문서의 아이템 편집 | 아이템 위의 `컴포넌트 편집` 링크, 우클릭 메뉴, 또는 `Ctrl+Alt+C` |
+| 새 아이템 만들기 | 명령 팔레트 → `Item ComponentER: 새 아이템 만들기` (`/give`, 조합법, 루트 테이블 등으로 내보내기) |
+| 컴포넌트 하나만 추가 | 명령 팔레트 → `Item ComponentER: 컴포넌트 빠르게 추가` |
 | 버전 바꾸기 | 오른쪽 아래 상태 표시줄의 `MC x.y.z` |
 
-편집기에서 바꾼 내용은 문서에 바로 반영되고, 문서를 고치면 편집기도 갱신됩니다. 실행 취소는 문서 쪽을 클릭한 뒤 `Ctrl+Z`를 누르세요.
+편집기에서 바꾼 내용은 문서에 바로 반영되고, 문서를 고치면 편집기도 갱신됩니다. 편집기에서 `Ctrl+S`를 누르면 문서가 저장되고, 저장하지 않은 변경은 `●`로 표시됩니다. 실행 취소는 문서 쪽을 클릭한 뒤 `Ctrl+Z`를 누르세요.
 
 편집기는 기본적으로 **최대화된 새 창**에서 열립니다. 문서 옆에 띄우려면 `itemComponenter.openLocation`을 `beside`로 바꾸세요. 새 창의 자동 최대화는 `itemComponenter.maximizeNewWindow`로 끌 수 있습니다.
 
@@ -127,7 +126,6 @@ Minecraft 데이터 팩의 **아이템 컴포넌트**를 쉽게 편집하는 VS 
 
 | 설정 | 기본값 | 설명 |
 | --- | --- | --- |
-| `itemComponenter.language` | `en` | 편집기와 메시지의 언어: `en` 또는 `ko` |
 | `itemComponenter.version` | `auto` | Minecraft 버전. `auto`는 `pack.mcmeta`를 읽습니다 |
 | `itemComponenter.openLocation` | `newWindow` | 편집기를 여는 위치: `newWindow`(새 창) 또는 `beside`(문서 옆) |
 | `itemComponenter.maximizeNewWindow` | `true` | 새 창을 자동으로 최대화 (Windows 전용) |

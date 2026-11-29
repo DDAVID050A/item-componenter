@@ -239,5 +239,9 @@
 	"{0} Export": "{0} 내보내기",
 	"Copy {0}": "{0} 복사",
 	"Insert at cursor": "커서에 삽입",
-	"New file": "새 파일"
+	"New file": "새 파일",
+	"A new item is not part of a document. Use Export to copy or insert it.": "새 아이템은 문서에 속해 있지 않습니다. 내보내기로 복사하거나 삽입하세요.",
+	"Saved": "저장했습니다",
+	"The document could not be saved.": "문서를 저장하지 못했습니다.",
+	"Unsaved changes (Ctrl+S to save)": "저장하지 않은 변경 사항 (Ctrl+S로 저장)"
 }

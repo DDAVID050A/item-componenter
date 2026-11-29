@@ -58,11 +58,11 @@ function applyOps(ops: FixOp[], focus?: string) {
 		el?.classList.add('flash');
 	}
 }
-function toast(lines: string[]) {
+function toast(lines: string[], cls = '') {
 	if (!lines.length) return;
-	const t = h('div', { class: 'toast', role: 'status' }, ...lines.map((l) => h('div', {}, l)));
+	const t = h('div', { class: `toast ${cls}`, role: 'status' }, ...lines.map((l) => h('div', {}, l)));
 	$('#toasts').append(t);
-	setTimeout(() => t.remove(), 6000);
+	setTimeout(() => t.remove(), cls === 'saved' ? 1500 : 6000);
 }
 function addComponent(id: string) {
 	const a = additionOps(engine, ctx(), id);
@@ -140,6 +140,7 @@ function renderTop() {
 		: h('span', { class: 'item-label' }, state.itemId ?? (state.predicate ? tr('item predicate') : state.label ?? tr('Item')));
 	const count = !state.bound ? h('input', { type: 'number', min: 1, max: 99, value: String(state.count), title: tr('Count'), 'aria-label': tr('Count'), class: 'count', oninput: (e: Event) => { const n = Math.round(Number((e.target as HTMLInputElement).value)); if (n >= 1 && n <= 99) { state = { ...state, count: n }; changed(); } } }) : undefined;
 	$('#top').replaceChildren(item, count ?? '', h('span', { class: 'grow' }), version,
+		state.bound ? h('button', { type: 'button', id: 'dirty', class: 'icon', hidden: !dirty, title: tr('Unsaved changes (Ctrl+S to save)'), 'aria-label': tr('Unsaved changes (Ctrl+S to save)'), onclick: save }, '●') : '',
 		state.file ? h('button', { type: 'button', class: 'link', title: tr('Show in document'), onclick: () => post({ type: 'reveal' }) }, state.file) : h('span', { class: 'hint' }, tr('New item')));
 	$('#banner').replaceChildren(...(state.broken ? [h('div', { class: 'broken', role: 'alert' }, state.broken)] : []));
 	document.body.classList.toggle('is-broken', !!state.broken);
@@ -309,6 +310,24 @@ function renderOutput() {
 		ui.showOutput ? h('pre', {}, cur.text) : '');
 }
 
+// ---- saving ---------------------------------------------------------------------------------------
+
+/** Sends what was typed last, then saves the document. */
+function save() {
+	if (!raw) return;
+	if (timer !== undefined) send();
+	if (state.bound) post({ type: 'save' });
+	else toast([tr('A new item is not part of a document. Use Export to copy or insert it.')]);
+}
+let dirty = false;
+function showDirty() { document.querySelector('#dirty')?.toggleAttribute('hidden', !dirty); }
+// Capture: text fields must not swallow the shortcut
+window.addEventListener('keydown', (e) => {
+	if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.code !== 'KeyS') return;
+	e.preventDefault();
+	save();
+}, true);
+
 // ---- messages -------------------------------------------------------------------------------------
 
 window.addEventListener('message', (e: MessageEvent<ToWebview>) => {
@@ -329,6 +348,14 @@ window.addEventListener('message', (e: MessageEvent<ToWebview>) => {
 		applyLanguage();
 		makeEngine();
 		renderAll();
+	} else if (m.type === 'dirty') {
+		dirty = m.dirty;
+		showDirty();
+	} else if (m.type === 'save') {
+		save();
+	} else if (m.type === 'saved') {
+		document.querySelectorAll('.toast.saved').forEach((t) => t.remove());
+		toast([m.ok ? tr('Saved') : tr('The document could not be saved.')], 'saved');
 	} else if (m.type === 'ids') {
 		workspace = m.workspace;
 		if (engine) engine.data.workspace = workspace;

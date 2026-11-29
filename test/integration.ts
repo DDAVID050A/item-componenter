@@ -126,10 +126,7 @@ export async function run(): Promise<void> {
 		await until(() => vscode.window.tabGroups.all.length === 1, 'closed');
 		log.push('not maximized');
 
-		await cfg.update('language', 'ko', vscode.ConfigurationTarget.Global);
-		await until(async () => (await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', fn.uri)).some((l) => /컴포넌트/.test(l.command?.title ?? '')), 'Korean');
-		await cfg.update('language', undefined, vscode.ConfigurationTarget.Global);
-		await until(async () => (await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', fn.uri)).every((l) => !/컴포넌트/.test(l.command?.title ?? '')), 'English');
+		assert.ok(vscode.env.language.startsWith('en') && !/[\uAC00-\uD7A3]/.test((await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', fn.uri)).map((l) => l.command?.title).join()));
 		log.push('language');
 
 		await cfg.update('maximizeNewWindow', true, vscode.ConfigurationTarget.Global);
@@ -180,6 +177,30 @@ export async function run(): Promise<void> {
 		await change({}, 'minecraft:bread');
 		assert.strictEqual(fn.lineAt(1).text, 'give @s minecraft:bread');
 		log.push('panel -> document');
+
+		// Ctrl+S: changes that are still being written are saved as well
+		const disk = () => fs.readFileSync(fn.uri.fsPath, 'utf8').split(/\r?\n/)[1];
+		assert.ok(fn.isDirty);
+		void change({ 'minecraft:rarity': 'rare' }, 'minecraft:bread');
+		await panel.receive({ type: 'save' });
+		assert.strictEqual(disk(), 'give @s minecraft:bread[minecraft:rarity="rare"]');
+		assert.ok(!fn.isDirty);
+		assert.ok(posted.some((p) => p.type === 'saved' && p.ok));
+		assert.deepStrictEqual(posted.filter((p) => p.type === 'dirty').pop(), { type: 'dirty', dirty: false });
+		await panel.receive({ type: 'save' });
+		await change({}, 'minecraft:bread');
+		assert.ok(fn.isDirty);
+		// the keybinding reaches the active editor, which answers through its webview
+		await cfg.update('openLocation', 'newWindow', vscode.ConfigurationTarget.Global);
+		await vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((x) => x.label === 'Components: apple'));
+		await vscode.window.showTextDocument(fn, vscode.ViewColumn.One);
+		await vscode.commands.executeCommand('itemComponenter.edit', fn.uri, anchor);
+		await wait(2500);
+		await vscode.commands.executeCommand('itemComponenter.save');
+		await until(() => !fn.isDirty, 'saved from the window').catch((e) => { throw new Error(`${e.message} ${layout()}`); });
+		assert.strictEqual(disk(), 'give @s minecraft:bread');
+		ed = await vscode.window.showTextDocument(fn, vscode.ViewColumn.One);
+		log.push('save');
 
 		// typing above moves the anchor, typing inside updates the panel
 		await ed.edit((b) => b.insert(new vscode.Position(0, 0), '# comment\n'));

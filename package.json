@@ -1,8 +1,8 @@
 {
   "name": "item-componenter",
   "displayName": "Item ComponentER",
-  "description": "Edit the item components of Minecraft data packs with forms that know required values, dependencies and versions.",
-  "version": "0.0.2",
+  "description": "%ext.description%",
+  "version": "0.0.3",
   "icon": "media/icon.png",
   "publisher": "ddavid050a",
   "private": true,
@@ -49,24 +49,29 @@
     "commands": [
       {
         "command": "itemComponenter.edit",
-        "title": "Edit Item Components at Cursor",
+        "title": "%cmd.edit%",
         "category": "Item ComponentER",
         "icon": "$(symbol-property)"
       },
       {
         "command": "itemComponenter.new",
-        "title": "Create New Item",
+        "title": "%cmd.new%",
         "category": "Item ComponentER",
         "icon": "$(add)"
       },
       {
         "command": "itemComponenter.addComponent",
-        "title": "Quickly Add Component",
+        "title": "%cmd.addComponent%",
         "category": "Item ComponentER"
       },
       {
         "command": "itemComponenter.selectVersion",
-        "title": "Select Minecraft Version",
+        "title": "%cmd.selectVersion%",
+        "category": "Item ComponentER"
+      },
+      {
+        "command": "itemComponenter.save",
+        "title": "%cmd.save%",
         "category": "Item ComponentER"
       }
     ],
@@ -89,6 +94,12 @@
           "when": "itemComponenter.supported",
           "group": "navigation"
         }
+      ],
+      "commandPalette": [
+        {
+          "command": "itemComponenter.save",
+          "when": "activeWebviewPanelId == 'itemComponenter'"
+        }
       ]
     },
     "keybindings": [
@@ -97,24 +108,17 @@
         "key": "ctrl+alt+c",
         "mac": "cmd+alt+c",
         "when": "editorTextFocus && itemComponenter.supported"
+      },
+      {
+        "command": "itemComponenter.save",
+        "key": "ctrl+s",
+        "mac": "cmd+s",
+        "when": "activeWebviewPanelId == 'itemComponenter'"
       }
     ],
     "configuration": {
       "title": "Item ComponentER",
       "properties": {
-        "itemComponenter.language": {
-          "type": "string",
-          "default": "en",
-          "enum": [
-            "en",
-            "ko"
-          ],
-          "enumDescriptions": [
-            "English",
-            "Korean"
-          ],
-          "description": "Language of the editor, messages and descriptions of components."
-        },
         "itemComponenter.version": {
           "type": "string",
           "default": "auto",
@@ -134,7 +138,7 @@
             "26.3",
             "26.4"
           ],
-          "markdownDescription": "Minecraft version. `auto` uses the pack format of the closest `pack.mcmeta`, or the latest release if there is none."
+          "markdownDescription": "%cfg.version%"
         },
         "itemComponenter.openLocation": {
           "type": "string",
@@ -144,40 +148,40 @@
             "beside"
           ],
           "enumDescriptions": [
-            "In a separate window. If an editor window is already open, as a tab of it.",
-            "Beside the document."
+            "%cfg.openLocation.newWindow%",
+            "%cfg.openLocation.beside%"
           ],
-          "description": "Where the component editor opens."
+          "description": "%cfg.openLocation%"
         },
         "itemComponenter.maximizeNewWindow": {
           "type": "boolean",
           "default": true,
-          "description": "Maximize the window when the editor opens in a new one (Windows only)."
+          "description": "%cfg.maximizeNewWindow%"
         },
         "itemComponenter.codeLens.enable": {
           "type": "boolean",
           "default": true,
-          "description": "Show links to edit components above items."
+          "description": "%cfg.codeLens.enable%"
         },
         "itemComponenter.completion.enable": {
           "type": "boolean",
           "default": true,
-          "description": "Enable completion of components."
+          "description": "%cfg.completion.enable%"
         },
         "itemComponenter.hover.enable": {
           "type": "boolean",
           "default": true,
-          "description": "Show documentation of components on hover."
+          "description": "%cfg.hover.enable%"
         },
         "itemComponenter.diagnostics.enable": {
           "type": "boolean",
           "default": true,
-          "description": "Report problems of components."
+          "description": "%cfg.diagnostics.enable%"
         },
         "itemComponenter.diagnostics.hints": {
           "type": "boolean",
           "default": true,
-          "description": "Also report hints, such as components that may have no effect."
+          "description": "%cfg.diagnostics.hints%"
         }
       }
     }

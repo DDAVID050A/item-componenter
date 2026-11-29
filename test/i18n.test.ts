@@ -14,7 +14,7 @@ const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true })
 const sources = walk('src').filter((f) => f.endsWith('.ts'));
 
 test('English is the only language outside of the Korean bundle', () => {
-	const bad = [...sources.filter((f) => !f.endsWith('/ko.ts')), 'package.json', ...walk('media').filter((f) => f.endsWith('.ps1'))].filter((f) => KO.test(fs.readFileSync(f, 'utf8')));
+	const bad = [...sources.filter((f) => !f.endsWith('/ko.ts')), 'package.json', 'package.nls.json', ...walk('media').filter((f) => f.endsWith('.ps1'))].filter((f) => KO.test(fs.readFileSync(f, 'utf8')));
 	assert.deepStrictEqual(bad, []);
 });
 
@@ -32,6 +32,15 @@ test('every message is translated, with the same placeholders', () => {
 	assert.deepStrictEqual([...used].filter((k) => !bundle[k]), []);
 	assert.deepStrictEqual(Object.keys(bundle).filter((k) => !used.has(k)), []);
 	assert.deepStrictEqual(Object.entries(bundle).filter(([a, b]) => slots(a) !== slots(b)), []);
+});
+
+test('package.json texts exist in both languages', () => {
+	const read = (f: string): Record<string, string> => JSON.parse(fs.readFileSync(f, 'utf8'));
+	const used = [...fs.readFileSync('package.json', 'utf8').matchAll(/"%([^%]+)%"/g)].map((m) => m[1]).sort();
+	assert.ok(used.length > 10);
+	assert.deepStrictEqual(Object.keys(read('package.nls.json')).sort(), used);
+	assert.deepStrictEqual(Object.keys(read('package.nls.ko.json')).sort(), used);
+	assert.ok(Object.values(read('package.nls.ko.json')).every((v) => KO.test(v)));
 });
 
 test('components are described in both languages, English by default', () => {
@@ -54,7 +63,10 @@ test('messages follow the language', () => {
 	for (const m of messages()) assert.ok(!KO.test(m), m);
 	setLanguage('ko');
 	assert.ok(messages().every((m) => KO.test(m)), messages().join('\n'));
-	setLanguage('xx');
+	for (const [locale, want] of [['ko-KR', 'x 제거'], ['ko', 'x 제거'], ['en', 'Remove x'], ['ja', 'Remove x'], ['kok', 'Remove x'], ['xx', 'Remove x']]) {
+		setLanguage(locale);
+		assert.strictEqual(tr('Remove {0}', 'x'), want, locale);
+	}
 	assert.strictEqual(tr('Remove {0}', 'x'), 'Remove x');
 	setLanguage(undefined);
 });

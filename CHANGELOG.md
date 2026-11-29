@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.3
+
+- Ctrl+S in the editor now saves the document. Unsaved changes are marked in the editor.
+- The language now follows the display language of VS Code: Korean if it is Korean, English otherwise. Removed the setting `itemComponenter.language`.
+
 ## 0.0.2
 
 - Fixed the editor being blank when it opens in a new window.

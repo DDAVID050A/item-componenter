@@ -59,6 +59,7 @@ export class EditorPanel {
 			await vscode.commands.executeCommand('workbench.action.moveEditorToNewWindow');
 		} finally {
 			panel.load();
+			panel.panel.reveal(undefined, false);
 		}
 	}
 	private inWindow = false;
@@ -73,14 +74,18 @@ export class EditorPanel {
 			enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [media],
 		});
 		EditorPanel.panels.add(this);
+		EditorPanel.last = this;
+		this.panel.onDidChangeViewState(() => { if (this.panel.active) EditorPanel.last = this; }, undefined, this.subs);
 		this.state = this.read(target);
 		const w = this.panel.webview;
 		w.onDidReceiveMessage((m: ToExtension) => void this.receive(m), undefined, this.subs);
 		this.panel.onDidDispose(() => {
 			EditorPanel.panels.delete(this);
+			if (EditorPanel.last === this) EditorPanel.last = undefined;
 			this.subs.forEach((s) => s.dispose());
 		});
 		vscode.workspace.onDidChangeTextDocument((e) => this.documentChanged(e), undefined, this.subs);
+		vscode.workspace.onDidSaveTextDocument((d) => { if (d === this.doc) this.postDirty(); }, undefined, this.subs);
 		vscode.workspace.onDidCloseTextDocument((d) => { if (d === this.doc) void this.reopen(); }, undefined, this.subs);
 		wb.onDidChange(() => { this.post({ type: 'ids', workspace: wb.workspaceIds }); this.refresh(); }, undefined, this.subs);
 		if (load) this.load();
@@ -105,6 +110,7 @@ export class EditorPanel {
 		this.queued = undefined;
 		this.state = this.read(target);
 		this.post({ type: 'state', state: this.state, reset: true });
+		this.postDirty();
 	}
 	/** Documents are closed and reopened when their language changes or their tab is closed. */
 	private async reopen() {
@@ -144,7 +150,9 @@ export class EditorPanel {
 	}
 
 	private documentChanged(e: vscode.TextDocumentChangeEvent) {
-		if (e.document !== this.doc || !e.contentChanges.length) return;
+		if (e.document !== this.doc) return;
+		this.postDirty();
+		if (!e.contentChanges.length) return;
 		let delta = 0;
 		for (const c of e.contentChanges) if (c.rangeOffset + c.rangeLength <= this.anchor && c.rangeOffset < this.anchor + (c.rangeLength ? 1 : 0.5)) delta += c.text.length - c.rangeLength;
 		this.anchor += delta;
@@ -159,11 +167,31 @@ export class EditorPanel {
 		if (!equal(next as any, cur as any)) this.post({ type: 'state', state: next });
 	}
 
+	private postDirty() { this.post({ type: 'dirty', dirty: !!this.doc?.isDirty }); }
+
+	/** Saves the document of the active editor (Ctrl+S outside of the webview's own fields). */
+	static saveActive() { ([...EditorPanel.panels].find((p) => p.panel.active) ?? EditorPanel.last)?.post({ type: 'save' }); }
+	/** Most recently active: a moved editor is not always reported as active */
+	private static last?: EditorPanel;
+
+	private async save() {
+		// Changes are written one after the other: wait for the last one
+		for (let i = 0; i < 100 && (this.applying || this.queued); i++) await new Promise((r) => setTimeout(r, 20));
+		if (!this.doc) return;
+		const ok = !this.doc.isDirty || (await this.doc.save());
+		this.post({ type: 'saved', ok });
+		this.postDirty();
+	}
+
 	private async receive(m: ToExtension) {
 		switch (m.type) {
 			case 'ready':
 				this.ready = true;
 				this.post({ type: 'init', raw: this.wb.raw, workspace: this.wb.workspaceIds, state: this.state });
+				this.postDirty();
+				break;
+			case 'save':
+				await this.save();
 				break;
 			case 'change':
 				this.state = { ...this.state, components: m.components, itemId: m.itemId, count: m.count };
