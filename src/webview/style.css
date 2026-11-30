@@ -125,7 +125,7 @@ button.add:hover, button.link:hover { text-decoration: underline; }
 .field-head { display: flex; gap: 6px; align-items: center; }
 .key { font-family: var(--mono); font-weight: 600; overflow-wrap: anywhere; }
 .badge { font-size: 0.78em; padding: 0 6px; border-radius: 8px; background: var(--badge); color: var(--badge-fg); white-space: nowrap; }
-.badge.required { background: var(--btn); color: var(--btn-fg); }
+.required { color: var(--vscode-charts-red, #f14c4c); font-weight: 700; margin-left: -3px; cursor: default; }
 .badge.unknown { background: none; border: 1px solid var(--warning); color: var(--warning); }
 .field.missing .key { color: var(--error); }
 .field-head .icon { margin-left: auto; }

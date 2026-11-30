@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.8
+
+- Required values are now marked with a red asterisk in the editor. Optional values are no longer marked.
+
 ## 0.0.7
 
 - Restored the completion of components in function files. The setting `itemComponenter.completion.enable` turns it off in functions and JSON files alike.

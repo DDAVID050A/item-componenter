@@ -217,7 +217,7 @@ function structInput(host: FormHost, r: Extract<Resolved, { kind: 'struct' }>, p
 		box.append(h('div', { class: `field${missing ? ' missing' : ''}`, 'data-field': id(p) },
 			h('div', { class: 'field-head' },
 				h('span', { class: 'key', title: typeText(host.engine, f.type) }, f.key),
-				f.optional ? h('span', { class: 'badge' }, tr('optional')) : h('span', { class: 'badge required' }, tr('required')),
+				f.optional ? undefined : h('span', { class: 'required', role: 'img', title: tr('required'), 'aria-label': tr('required') }, '*'),
 				f.optional || f.deprecated ? btn('✕', tr('Remove {0}', f.key), () => host.set(p, undefined, true), 'danger') : undefined),
 			f.desc ? h('div', { class: 'desc' }, ...rich(f.desc)) : undefined,
 			missing
