@@ -52,7 +52,7 @@ Problems are shown in the editor and in the document, and can be fixed with quic
 | `itemComponenter.openLocation` | `newWindow` | Where the editor opens: `newWindow` or `beside` |
 | `itemComponenter.maximizeNewWindow` | `true` | Maximize the new window (Windows only) |
 | `itemComponenter.codeLens.enable` | `true` | Links above items |
-| `itemComponenter.completion.enable` | `true` | Completion; turn it off if it overlaps with Spyglass |
+| `itemComponenter.completion.enable` | `true` | Completion in JSON files. There is none in functions, as Spyglass provides it |
 | `itemComponenter.hover.enable` | `true` | Documentation on hover |
 | `itemComponenter.diagnostics.enable` | `true` | Report problems |
 | `itemComponenter.diagnostics.hints` | `true` | Also report information-level hints |
@@ -140,7 +140,7 @@ Minecraft 데이터 팩의 **아이템 컴포넌트**를 쉽게 편집하는 VS 
 | `itemComponenter.openLocation` | `newWindow` | 편집기를 여는 위치: `newWindow`(새 창) 또는 `beside`(문서 옆) |
 | `itemComponenter.maximizeNewWindow` | `true` | 새 창을 자동으로 최대화 (Windows 전용) |
 | `itemComponenter.codeLens.enable` | `true` | 아이템 위의 링크 |
-| `itemComponenter.completion.enable` | `true` | 자동 완성. Spyglass와 겹치면 끄세요 |
+| `itemComponenter.completion.enable` | `true` | JSON 파일의 자동 완성. 함수 파일에서는 Spyglass가 제공하므로 사용하지 않습니다 |
 | `itemComponenter.hover.enable` | `true` | 설명 호버 |
 | `itemComponenter.diagnostics.enable` | `true` | 문제 표시 |
 | `itemComponenter.diagnostics.hints` | `true` | 정보 수준의 안내도 표시 |

@@ -9,7 +9,7 @@
   "cfg.openLocation": "Where the component editor opens.",
   "cfg.maximizeNewWindow": "Maximize the window when the editor opens in a new one (Windows only).",
   "cfg.codeLens.enable": "Show links to edit components above items.",
-  "cfg.completion.enable": "Enable completion of components.",
+  "cfg.completion.enable": "Enable completion of components in JSON files.",
   "cfg.hover.enable": "Show documentation of components on hover.",
   "cfg.diagnostics.enable": "Report problems of components.",
   "cfg.diagnostics.hints": "Also report hints, such as components that may have no effect.",

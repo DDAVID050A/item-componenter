@@ -9,7 +9,7 @@
   "cfg.openLocation": "컴포넌트 편집기를 열 위치입니다.",
   "cfg.maximizeNewWindow": "편집기를 새 창으로 열 때 창을 최대화합니다 (Windows 전용).",
   "cfg.codeLens.enable": "아이템 위에 컴포넌트 편집 링크를 표시합니다.",
-  "cfg.completion.enable": "컴포넌트 자동 완성을 사용합니다.",
+  "cfg.completion.enable": "JSON 파일에서 컴포넌트 자동 완성을 사용합니다.",
   "cfg.hover.enable": "컴포넌트 설명 호버를 표시합니다.",
   "cfg.diagnostics.enable": "컴포넌트 문제를 표시합니다.",
   "cfg.diagnostics.hints": "효과가 없을 수 있는 컴포넌트 등 안내도 표시합니다.",

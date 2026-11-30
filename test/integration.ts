@@ -63,7 +63,8 @@ export async function run(): Promise<void> {
 		const pos = fn.positionAt(fn.getText().indexOf('nutrition'));
 		const list = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', fn.uri, pos);
 		const labels = list.items.map((i) => (typeof i.label === 'string' ? i.label : i.label.label));
-		assert.ok(labels.includes('saturation'), labels.slice(0, 10).join());
+		// functions are left to Spyglass; only word based suggestions of VS Code may remain
+		assert.ok(!labels.includes('saturation') && !list.items.some((i) => i.documentation), labels.slice(0, 10).join());
 		log.push('completion');
 
 		// hover

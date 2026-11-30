@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.6
+
+- Removed the completion of components in function files, as it overlapped with Spyglass. Suggestions in the editor and completion in JSON files stay.
+
 ## 0.0.5
 
 - Each item now opens in its own tab of the editor, instead of replacing the one before.
