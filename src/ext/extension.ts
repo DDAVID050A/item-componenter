@@ -11,8 +11,7 @@ import { context, Workbench } from './context.ts';
 import { EditorPanel } from './panel.ts';
 import { Maximizer } from './window.ts';
 
-const JSON_SELECTOR = [{ language: 'json' }, { language: 'jsonc' }];
-const SELECTOR = [...JSON_SELECTOR, { language: 'mcfunction' }];
+const SELECTOR: vscode.DocumentSelector = [{ language: 'json' }, { language: 'jsonc' }, { language: 'mcfunction' }];
 const conf = (k: string, uri?: vscode.Uri) => vscode.workspace.getConfiguration('itemComponenter', uri).get<boolean>(k, true);
 const applyOps = (c: Obj, ops: FixOp[]) => ops.reduce((o, op) => set(o, op.path, op.value) as Obj, c);
 
@@ -103,8 +102,7 @@ export function activate(ctx: vscode.ExtensionContext) {
 		return t && { a: a!, t };
 	};
 	ctx.subscriptions.push(
-		// Not in functions: Spyglass completes components there
-		vscode.languages.registerCompletionItemProvider(JSON_SELECTOR, {
+		vscode.languages.registerCompletionItemProvider(SELECTOR, {
 			provideCompletionItems(doc, pos) {
 				if (!conf('completion.enable', doc.uri)) return;
 				const offset = doc.offsetAt(pos);

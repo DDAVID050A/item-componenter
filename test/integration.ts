@@ -63,8 +63,7 @@ export async function run(): Promise<void> {
 		const pos = fn.positionAt(fn.getText().indexOf('nutrition'));
 		const list = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', fn.uri, pos);
 		const labels = list.items.map((i) => (typeof i.label === 'string' ? i.label : i.label.label));
-		// functions are left to Spyglass; only word based suggestions of VS Code may remain
-		assert.ok(!labels.includes('saturation') && !list.items.some((i) => i.documentation), labels.slice(0, 10).join());
+		assert.ok(labels.includes('saturation'), labels.slice(0, 10).join());
 		log.push('completion');
 
 		// hover
@@ -297,6 +296,15 @@ export async function run(): Promise<void> {
 		assert.deepStrictEqual(jd.map((d) => d.code).sort(), ['conflict', 'requires']);
 		const jl = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', js.uri, js.positionAt(js.getText().indexOf('"minecraft:max_damage"')));
 		assert.ok(jl.items.some((i) => (typeof i.label === 'object' ? i.label.label : i.label) === 'food'), 'json completion');
+		// the setting applies to functions and JSON alike
+		const complete = async (d: vscode.TextDocument, at: string, want: string) => (await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', d.uri, d.positionAt(d.getText().indexOf(at)))).items
+			.some((i) => (typeof i.label === 'object' ? i.label.label : i.label) === want && !!i.documentation);
+		const both = async () => [await complete(fn, 'nutrition', 'saturation') || await complete(fn, 'food', 'rarity'), await complete(js, '"minecraft:max_damage"', 'food')];
+		assert.deepStrictEqual(await both(), [true, true]);
+		await cfg.update('completion.enable', false, vscode.ConfigurationTarget.Global);
+		assert.deepStrictEqual(await both(), [false, false]);
+		await cfg.update('completion.enable', undefined, vscode.ConfigurationTarget.Global);
+		assert.deepStrictEqual(await both(), [true, true]);
 		log.push('json');
 
 		// ids of the workspace are suggested, unknown vanilla ids are not errors when defined here

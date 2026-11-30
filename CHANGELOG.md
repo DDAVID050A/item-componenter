@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.7
+
+- Restored the completion of components in function files. The setting `itemComponenter.completion.enable` turns it off in functions and JSON files alike.
+
 ## 0.0.6
 
 - Removed the completion of components in function files, as it overlapped with Spyglass. Suggestions in the editor and completion in JSON files stay.

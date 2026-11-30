@@ -2,7 +2,7 @@
   "name": "item-componenter",
   "displayName": "Item ComponentER",
   "description": "%ext.description%",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "icon": "media/icon.png",
   "publisher": "ddavid050a",
   "private": true,
