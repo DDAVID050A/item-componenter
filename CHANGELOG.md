@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.9
+
+- When a line has several items, the links above it now name the item they edit.
+- Ctrl+Alt+C on a line with several items now asks which one to edit, instead of opening the first one, unless the cursor is on one of them.
+- Tabs of the same item twice on one line now also show the column.
+
 ## 0.0.8
 
 - Required values are now marked with a red asterisk in the editor. Optional values are no longer marked.

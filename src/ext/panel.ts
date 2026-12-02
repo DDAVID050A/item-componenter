@@ -135,7 +135,12 @@ export class EditorPanel {
 		};
 	}
 	private panelTitle(t: Target) {
-		const title = `${(t.itemId ?? t.label).replace(/^minecraft:/, '')} - ${this.doc!.uri.path.split('/').pop()}:${this.doc!.positionAt(t.start).line + 1}`;
+		const doc = this.doc!;
+		const name = (x: Target) => (x.itemId ?? x.label).replace(/^minecraft:/, '');
+		const p = doc.positionAt(t.start);
+		// The column tells apart the same item twice on one line
+		const twin = this.wb.locate(doc).targets.some((x) => x.anchor !== t.anchor && name(x) === name(t) && doc.positionAt(x.start).line === p.line);
+		const title = `${name(t)} - ${doc.uri.path.split('/').pop()}:${p.line + 1}${twin ? `:${p.character + 1}` : ''}`;
 		if (this.panel.title !== title) this.panel.title = title;
 	}
 	private anchor = 0;

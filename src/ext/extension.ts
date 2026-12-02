@@ -1,7 +1,7 @@
 import { tr } from '../core/i18n.ts';
 import * as vscode from 'vscode';
 import { complete, componentDoc, cursorAt, hover } from '../core/assist.ts';
-import { GameData } from '../core/data.ts';
+import { GameData, short } from '../core/data.ts';
 import { TRANSIENT, type FixOp } from '../core/engine.ts';
 import { info } from '../core/info.ts';
 import { targetAt, writeComponents, type Target } from '../core/locate.ts';
@@ -139,11 +139,15 @@ export function activate(ctx: vscode.ExtensionContext) {
 			provideCodeLenses(doc) {
 				if (!conf('codeLens.enable', doc.uri)) return [];
 				const a = wb.analyse(doc);
+				const lines = new Map<number, number>();
+				for (const t of a?.located.targets ?? []) { const l = doc.positionAt(t.start).line; lines.set(l, (lines.get(l) ?? 0) + 1); }
 				return a?.located.targets.map((t) => {
 					const n = t.entries.length;
+					// Lenses of one line stand side by side: say which item each one is for
+					const name = lines.get(doc.positionAt(t.start).line)! > 1 ? `${short(t.itemId ?? t.label)}: ` : '';
 					const bad = a.issues.filter((i) => i.target === t && i.issue.severity !== 'info').length;
 					return new vscode.CodeLens(range(doc, t.start, t.start), {
-						title: n ? tr('$(symbol-property) Edit {0} components{1}', n, bad ? tr(' · {0} problems', bad) : '') : tr('$(add) Add components'), command: 'itemComponenter.edit', arguments: [doc.uri, t.anchor],
+						title: name + (n ? tr('$(symbol-property) Edit {0} components{1}', n, bad ? tr(' · {0} problems', bad) : '') : tr('$(add) Add components')), command: 'itemComponenter.edit', arguments: [doc.uri, t.anchor],
 					});
 				});
 			},
@@ -184,12 +188,13 @@ export function activate(ctx: vscode.ExtensionContext) {
 		const ed = vscode.window.activeTextEditor!;
 		const offset = doc.offsetAt(ed.selection.active);
 		let t = targetAt(a.located.targets, offset);
-		if (!t) {
-			const same = a.located.targets.filter((x) => doc.positionAt(x.start).line === ed.selection.active.line);
-			t = same[0] ?? (a.located.targets.length === 1 ? a.located.targets[0] : undefined);
-		}
+		// Outside of an item: the one of the line, or a choice between the items of the line or the file
+		const same = a.located.targets.filter((x) => doc.positionAt(x.start).line === ed.selection.active.line);
+		if (!t) t = same.length === 1 ? same[0] : !same.length && a.located.targets.length === 1 ? a.located.targets[0] : undefined;
 		if (!t && a.located.targets.length) {
-			const pick = await vscode.window.showQuickPick(a.located.targets.map((x) => ({ label: x.itemId ?? x.label, description: tr('line {0}', doc.positionAt(x.start).line + 1), detail: Object.keys(x.components).join(', '), x })), { placeHolder: tr('Select the item to edit') });
+			const choices = same.length ? same : a.located.targets;
+			const where = (x: Target) => { const p = doc.positionAt(x.start); return tr('line {0}, column {1}', p.line + 1, p.character + 1); };
+			const pick = await vscode.window.showQuickPick(choices.map((x) => ({ label: x.itemId ?? x.label, description: where(x), detail: Object.keys(x.components).map((k) => k.replace('minecraft:', '')).join(', ') || undefined, x })), { placeHolder: tr('Select the item to edit') });
 			if (!pick) return 'cancelled' as const;
 			t = pick.x;
 		}

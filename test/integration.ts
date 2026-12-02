@@ -264,6 +264,36 @@ export async function run(): Promise<void> {
 		}
 		log.push('several editors of a document');
 
+		{
+			// several items on one line
+			const one = await vscode.workspace.openTextDocument({ language: 'mcfunction', content: 'summon zombie ~ ~ ~ {equipment:{mainhand:{id:"minecraft:stick",components:{"minecraft:damage":1}},offhand:{id:"minecraft:stick",count:1},head:{id:"minecraft:iron_helmet",components:{"minecraft:rarity":"epic"}}}}\ngive @s apple\n' });
+			let oe = await vscode.window.showTextDocument(one, vscode.ViewColumn.One);
+			const lens = (await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', one.uri)).map((l) => l.command!.title).sort();
+			// the first line has three items, the second one: only the first are named
+			assert.deepStrictEqual(lens, ['$(add) Add components', 'iron_helmet: $(symbol-property) Edit 1 components', 'stick: $(add) Add components', 'stick: $(symbol-property) Edit 1 components · 1 problems']);
+			// the cursor outside of the items asks which one; on an item it opens that one
+			oe.selection = new vscode.Selection(0, 2, 0, 2);
+			const asked = vscode.commands.executeCommand('itemComponenter.edit');
+			await wait(800);
+			await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext');
+			await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+			await asked;
+			const titles = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).map((x) => x.label).filter((x) => x.includes('Untitled'));
+			await until(() => titles().length === 1, 'picked item').catch((e) => { throw new Error(`${e.message} ${layout()}`); });
+			assert.match(titles()[0], /^stick - Untitled-\d+:1:\d+$/);
+			oe = await vscode.window.showTextDocument(one, vscode.ViewColumn.One);
+			oe.selection = new vscode.Selection(0, one.lineAt(0).text.indexOf('iron_helmet'), 0, one.lineAt(0).text.indexOf('iron_helmet'));
+			await vscode.commands.executeCommand('itemComponenter.edit');
+			await until(() => titles().some((x) => x.startsWith('iron_helmet - Untitled') && /:1$/.test(x)), 'item at the cursor');
+			oe = await vscode.window.showTextDocument(one, vscode.ViewColumn.One);
+			oe.selection = new vscode.Selection(1, 2, 1, 2);
+			await vscode.commands.executeCommand('itemComponenter.edit');
+			await until(() => titles().some((x) => x.startsWith('apple - Untitled') && /:2$/.test(x)), 'only item of the line');
+			await vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((x) => x.label.includes('Untitled-') && x.label.includes(' - ')));
+			ed = await vscode.window.showTextDocument(fn, vscode.ViewColumn.One);
+		}
+		log.push('several items on a line');
+
 		// typing above moves the anchor, typing inside updates the panel
 		await ed.edit((b) => b.insert(new vscode.Position(0, 0), '# comment\n'));
 		await change({ 'minecraft:rarity': 'epic' }, 'minecraft:bread');
